@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+*.blend1
+/dist/
+/.cache/
+# QuadWild binaries are downloaded by tools/fetch_libs.py
+*.so
+*.dll
+*.dylib
