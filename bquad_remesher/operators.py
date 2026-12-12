@@ -145,4 +145,25 @@ def _add_object(context, original, mesh):
         original.hide_set(True)
 
 
-classes = (BQUAD_OT_remesh,)
+class BQUAD_OT_target(bpy.types.Operator):
+    """Set the quad count relative to the active mesh"""
+    bl_idname = "bquad.set_target"
+    bl_label = "Set Quad Count"
+    bl_options = {"REGISTER", "UNDO", "INTERNAL"}
+
+    ratio: bpy.props.FloatProperty(default=1.0, min=0.01, max=100.0)
+
+    @classmethod
+    def poll(cls, context):
+        obj = context.active_object
+        return obj is not None and obj.type == "MESH"
+
+    def execute(self, context):
+        # Count a triangle as half a quad.
+        polygons = context.active_object.data.polygons
+        quads = sum(len(p.vertices) - 2 for p in polygons) / 2
+        context.scene.bquad.target_faces = max(round(quads * self.ratio), 100)
+        return {"FINISHED"}
+
+
+classes = (BQUAD_OT_remesh, BQUAD_OT_target)

@@ -1,0 +1,41 @@
+# BQuad Remesher
+
+One-click quad remeshing for **Blender 5.0 and newer**, powered by QuadWild with
+the Bi-MDF solver.
+
+## Install
+1. Get the zip for your system: `windows-x64`, `linux-x64` or `macos-arm64`
+   (Apple Silicon).
+2. In Blender, drag the zip into the window, or use
+   *Preferences > Get Extensions > (menu) > Install from Disk*.
+3. In the 3D Viewport press `N` and open the **BQuad** tab.
+
+## Use
+Select a mesh in Object Mode and press **Remesh**. The result is a new object;
+the original is hidden, not deleted. `Esc` cancels.
+
+| Setting | What it does |
+|---|---|
+| Quad Count | Approximate target. Half / Same / Double set it from the active mesh |
+| Symmetry | Remeshes one side of the local axis and mirrors it |
+| Keep Groups | Follows material and face set borders |
+| Detect Edges, Angle | Follows sharp edges, seams and hard angles |
+| Preprocess | Lets QuadWild retriangulate first |
+| Smooth Result | Relaxes the quads |
+| Time Limit | Gives up after this many seconds |
+
+## Limits
+- The quad count is approximate. Sharp edges set a floor: a detailed model may
+  not go as low as requested with Detect Edges on.
+- Symmetry keeps the **positive** side of each axis.
+- UVs, vertex groups, shape keys and vertex colours are not transferred yet.
+- No guide curves or density painting yet.
+- A torus with all three symmetry axes can leave a few non-manifold edges.
+
+## Develop
+    python3 tools/fetch_libs.py     # download the libraries (checksum verified)
+    python3 tests/test_blender.py   # needs the bpy module, or run inside Blender
+    python3 tools/build.py          # zips in dist/
+
+## Licence
+GPL-3.0-or-later. See `THIRD_PARTY.md`.

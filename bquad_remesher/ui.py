@@ -20,6 +20,9 @@ class BQUAD_PT_main(bpy.types.Panel):
         layout.use_property_split = True
         layout.use_property_decorate = False
         layout.prop(settings, "target_faces")
+        presets = layout.row(align=True)
+        for label, ratio in (("Half", 0.5), ("Same", 1.0), ("Double", 2.0)):
+            presets.operator("bquad.set_target", text=label).ratio = ratio
         axes = layout.row(align=True, heading="Symmetry")
         for name in ("symmetry_x", "symmetry_y", "symmetry_z"):
             axes.prop(settings, name, toggle=True)
