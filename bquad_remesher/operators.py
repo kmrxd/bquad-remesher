@@ -1,0 +1,146 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import shutil
+import time
+
+import bpy
+
+from . import mesh_io, process
+
+
+class BQUAD_OT_remesh(bpy.types.Operator):
+    """Rebuild the active mesh with clean quads. Press Esc to cancel"""
+    bl_idname = "bquad.remesh"
+    bl_label = "Remesh"
+    bl_options = {"REGISTER", "UNDO"}
+
+    _running = False
+
+    @classmethod
+    def poll(cls, context):
+        obj = context.active_object
+        return (not cls._running and context.mode == "OBJECT"
+                and obj is not None and obj.type == "MESH")
+
+    def _start(self, context):
+        missing = process.missing_libraries()
+        if missing:
+            self.report({"ERROR"}, "QuadWild libraries are missing for this system: "
+                        + ", ".join(missing))
+            return False
+        settings = context.scene.bquad
+        obj = context.active_object
+        workdir = process.make_workdir()
+        try:
+            self._source = mesh_io.prepare(
+                obj, context.evaluated_depsgraph_get(), settings, workdir)
+            self._job = process.Job(workdir, settings, settings.target_faces)
+        except (mesh_io.MeshError, OSError) as error:
+            shutil.rmtree(workdir, ignore_errors=True)
+            self.report({"ERROR"}, str(error))
+            return False
+        self._object_name = obj.name
+        self._target = settings.target_faces
+        return True
+
+    def _finish(self, context):
+        try:
+            result = self._job.result()
+            original = bpy.data.objects.get(self._object_name)
+            if original is None:
+                raise RuntimeError("The original object was removed during the remesh")
+            mesh = mesh_io.build_mesh(
+                result["output"], self._source, original.data.name + "_remesh")
+        except (RuntimeError, OSError) as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        _add_object(context, original, mesh)
+        self._job.cleanup()
+
+        count = len(mesh.polygons)
+        if count > self._target * 1.25:
+            self.report({"WARNING"}, f"Made {count} quads; this shape could not go "
+                        "as low as requested. Try turning off Detect Edges")
+        else:
+            self.report({"INFO"}, f"Made {count} faces")
+        return {"FINISHED"}
+
+    def execute(self, context):
+        """Blocking run, used by scripts and by redo."""
+        if not self._start(context):
+            return {"CANCELLED"}
+        while self._job.running():
+            if self._job.timed_out():
+                self._job.stop()
+                self.report({"ERROR"}, "Remesh stopped: time limit reached")
+                return {"CANCELLED"}
+            time.sleep(0.1)
+        return self._finish(context)
+
+    def invoke(self, context, event):
+        if bpy.app.background:
+            return self.execute(context)
+        if not self._start(context):
+            return {"CANCELLED"}
+        manager = context.window_manager
+        self._timer = manager.event_timer_add(0.25, window=context.window)
+        manager.modal_handler_add(self)
+        type(self)._running = True
+        return {"RUNNING_MODAL"}
+
+    def modal(self, context, event):
+        if event.type == "ESC" and event.value == "PRESS":
+            self.cancel(context)
+            self.report({"INFO"}, "Remesh cancelled")
+            return {"CANCELLED"}
+        if event.type != "TIMER":
+            return {"PASS_THROUGH"}
+        if self._job.running():
+            if self._job.timed_out():
+                self.cancel(context)
+                self.report({"ERROR"}, "Remesh stopped: time limit reached")
+                return {"CANCELLED"}
+            context.workspace.status_text_set(
+                f"BQuad Remesher: {self._job.stage()}  (Esc to cancel)")
+            return {"PASS_THROUGH"}
+        # Wait until the user leaves Edit or Sculpt mode before adding objects.
+        if context.mode != "OBJECT":
+            context.workspace.status_text_set(
+                "BQuad Remesher: done, switch to Object Mode to add the result")
+            return {"PASS_THROUGH"}
+        self._end_modal(context)
+        return self._finish(context)
+
+    def cancel(self, context):
+        self._job.stop()
+        self._job.cleanup()
+        self._end_modal(context)
+
+    def _end_modal(self, context):
+        context.window_manager.event_timer_remove(self._timer)
+        context.workspace.status_text_set(None)
+        type(self)._running = False
+
+
+def _add_object(context, original, mesh):
+    """Add the result next to the original and make it the selection."""
+    for material in original.data.materials:
+        mesh.materials.append(material)
+    result = bpy.data.objects.new(original.name + "_remesh", mesh)
+    for collection in original.users_collection or (context.scene.collection,):
+        collection.objects.link(result)
+    result.parent = original.parent
+    result.parent_type = original.parent_type
+    result.parent_bone = original.parent_bone
+    result.matrix_parent_inverse = original.matrix_parent_inverse.copy()
+    result.matrix_world = original.matrix_world.copy()
+
+    for other in context.selected_objects:
+        other.select_set(False)
+    if result.name in context.view_layer.objects:
+        result.select_set(True)
+        context.view_layer.objects.active = result
+    if context.scene.bquad.hide_original:
+        original.hide_set(True)
+
+
+classes = (BQUAD_OT_remesh,)

@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import bpy
+
+
+class BQUAD_PT_main(bpy.types.Panel):
+    bl_label = "BQuad Remesher"
+    bl_idname = "BQUAD_PT_main"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "BQuad"
+
+    def draw(self, context):
+        layout = self.layout
+        settings = context.scene.bquad
+
+        row = layout.row()
+        row.scale_y = 1.6
+        row.operator("bquad.remesh", text="Remesh", icon="MOD_REMESH")
+
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        layout.prop(settings, "target_faces")
+        layout.prop(settings, "use_sharp")
+        sub = layout.column()
+        sub.active = settings.use_sharp
+        sub.prop(settings, "sharp_angle")
+        layout.prop(settings, "preprocess")
+        layout.prop(settings, "smooth")
+        layout.prop(settings, "hide_original")
+        layout.prop(settings, "time_limit")
+
+
+classes = (BQUAD_PT_main,)
