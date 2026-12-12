@@ -6,6 +6,12 @@ from bpy.types import PropertyGroup
 
 
 class BQUAD_Settings(PropertyGroup):
+    symmetry_x: BoolProperty(name="X", default=False, description="Mirror across local X")
+    symmetry_y: BoolProperty(name="Y", default=False, description="Mirror across local Y")
+    symmetry_z: BoolProperty(name="Z", default=False, description="Mirror across local Z")
+    keep_groups: BoolProperty(
+        name="Keep Groups", default=True,
+        description="Keep material and face set borders, and copy both to the result")
     target_faces: IntProperty(
         name="Quad Count", default=5000, min=100, soft_max=100000, max=1000000,
         description="Approximate number of quads in the result")

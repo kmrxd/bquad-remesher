@@ -5,10 +5,12 @@ import os
 import bmesh
 import bpy
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 # QuadWild misbehaves on very small or very large coordinates, so every mesh is
 # scaled to this size on the way in and scaled back on the way out.
 WORK_SIZE = 2.0
+FACE_SET = ".sculpt_face_set"
 
 
 class MeshError(Exception):
@@ -22,6 +24,12 @@ class Source:
         self.center = Vector()
         self.factor = 1.0
         self.object_scale = Vector((1.0, 1.0, 1.0))
+        self.axes = ()  # mirrored axes, as indices
+        self.closed = False  # input had no open borders before the symmetry cut
+        self.tree = None  # BVH of the input, for copying face attributes
+        self.materials = []
+        self.face_sets = None
+        self.smooth = []
 
 
 def prepare(obj, depsgraph, settings, workdir):
@@ -40,6 +48,11 @@ def prepare(obj, depsgraph, settings, workdir):
             raise MeshError("The object has a zero scale")
         source.object_scale = scale
         bmesh.ops.transform(bm, matrix=Matrix.Diagonal(scale).to_4x4(), verts=bm.verts)
+
+        source.axes = tuple(i for i, on in enumerate(
+            (settings.symmetry_x, settings.symmetry_y, settings.symmetry_z)) if on)
+        source.closed = not any(e.is_boundary for e in bm.edges)
+        _cut_for_symmetry(bm, source.axes)
 
         low = Vector([min(v.co[i] for v in bm.verts) for i in range(3)])
         high = Vector([max(v.co[i] for v in bm.verts) for i in range(3)])
@@ -66,8 +79,9 @@ def prepare(obj, depsgraph, settings, workdir):
                 f"{bad} edges are shared by three or more faces. "
                 "Fix them or run a Voxel Remesh first")
 
+        _remember_faces(bm, source, settings.keep_groups)
         _write_obj(bm, os.path.join(workdir, "mesh.obj"))
-        _write_sharp(bm, os.path.join(workdir, "mesh.sharp"), settings.use_sharp)
+        _write_sharp(bm, os.path.join(workdir, "mesh.sharp"))
     finally:
         bm.free()
         evaluated.to_mesh_clear()
@@ -90,6 +104,29 @@ def _clean(bm):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
 
 
+def _cut_for_symmetry(bm, axes):
+    """Keep only the positive side of each mirrored axis."""
+    for axis in axes:
+        normal = Vector((0.0, 0.0, 0.0))
+        normal[axis] = 1.0
+        size = max((v.co.length for v in bm.verts), default=1.0)
+        bmesh.ops.bisect_plane(
+            bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=size * 1e-5,
+            plane_co=(0, 0, 0), plane_no=normal, clear_inner=True, clear_outer=False)
+        if not bm.faces:
+            raise MeshError(
+                f"Nothing lies on the positive {'XYZ'[axis]} side of the object origin")
+
+
+def _remember_faces(bm, source, keep_groups):
+    source.tree = BVHTree.FromBMesh(bm)
+    source.smooth = [f.smooth for f in bm.faces]
+    source.materials = [f.material_index for f in bm.faces]
+    layer = bm.faces.layers.int.get(FACE_SET)
+    if keep_groups and layer is not None:
+        source.face_sets = [f[layer] for f in bm.faces]
+
+
 def _mark_features(bm, settings):
     """Flag (edge.tag) the edges the quad layout has to follow."""
     for edge in bm.edges:
@@ -97,11 +134,21 @@ def _mark_features(bm, settings):
         if len(faces) != 2:
             edge.tag = True  # open border
             continue
+        if settings.keep_groups and _group_border(bm, *faces):
+            edge.tag = True
+            continue
         edge.tag = settings.use_sharp and (
             not edge.smooth
             or edge.seam
             or edge.calc_face_angle(0.0) > settings.sharp_angle
         )
+
+
+def _group_border(bm, first, second):
+    if first.material_index != second.material_index:
+        return True
+    layer = bm.faces.layers.int.get(FACE_SET)
+    return layer is not None and first[layer] != second[layer]
 
 
 def _write_obj(bm, path):
@@ -112,17 +159,16 @@ def _write_obj(bm, path):
             handle.write("f " + " ".join(str(v.index + 1) for v in face.verts) + "\n")
 
 
-def _write_sharp(bm, path, use_sharp):
+def _write_sharp(bm, path):
     """QuadWild's format: convexity, face index, edge index within the face."""
     lines = []
-    if use_sharp:
-        for edge in bm.edges:
-            # Triangulation adds only new, untagged edges, so tags still hold.
-            if not edge.tag or not edge.link_faces:
-                continue
-            face = edge.link_faces[0]
-            local = next(i for i, e in enumerate(face.edges) if e == edge)
-            lines.append(f"{int(edge.is_convex)},{face.index},{local}\n")
+    for edge in bm.edges:
+        # Triangulation adds only new, untagged edges, so tags still hold.
+        if not edge.tag or not edge.link_faces:
+            continue
+        face = edge.link_faces[0]
+        local = next(i for i, e in enumerate(face.edges) if e == edge)
+        lines.append(f"{int(edge.is_convex)},{face.index},{local}\n")
     with open(path, "w", encoding="ascii") as handle:
         handle.write(f"{len(lines)}\n")
         handle.writelines(lines)
@@ -150,10 +196,13 @@ def build_mesh(path, source, name):
                 bm.faces.new([made[i] for i in face])
             except ValueError:
                 pass  # repeated face or vertex
-        inverse = Vector([1.0 / v for v in source.object_scale])
         for vert in bm.verts:
-            co = vert.co / source.factor + source.center
-            vert.co = co * inverse
+            vert.co = vert.co / source.factor + source.center
+        bm.normal_update()
+        _copy_face_data(bm, source)
+        _mirror(bm, source.axes, source.closed)
+        inverse = Matrix.Diagonal([1.0 / v for v in source.object_scale]).to_4x4()
+        bmesh.ops.transform(bm, matrix=inverse, verts=bm.verts[:])
         bm.normal_update()
         mesh = bpy.data.meshes.new(name)
         bm.to_mesh(mesh)
@@ -161,3 +210,68 @@ def build_mesh(path, source, name):
         bm.free()
     mesh.update()
     return mesh
+
+
+def _copy_face_data(bm, source):
+    """Give each new face the attributes of the nearest input face."""
+    layer = None
+    if source.face_sets is not None:
+        layer = bm.faces.layers.int.new(FACE_SET)
+    for face in bm.faces:
+        # The tree is in working coordinates.
+        point = (face.calc_center_median() - source.center) * source.factor
+        index = source.tree.find_nearest(point)[2]
+        if index is None:
+            continue
+        face.material_index = source.materials[index]
+        face.smooth = source.smooth[index]
+        if layer is not None:
+            face[layer] = source.face_sets[index]
+
+
+def _snap_to_planes(bm, axes, closed):
+    """Put the cut borders exactly on their mirror planes.
+
+    QuadWild lets them drift. If the input was closed every border comes from a
+    cut; otherwise only points within one edge length move, to leave the
+    model's own holes alone.
+    """
+    border = [e for e in bm.edges if e.is_boundary]
+    if not axes or not border:
+        return
+    length = sum(e.calc_length() for e in bm.edges) / len(bm.edges)
+    reach = length * (4.0 if closed else 1.0)
+    # Decide per edge, not per point: an edge along a plane has both ends close
+    # to it. A corner point then gets two planes from its two border edges.
+    planes = {}
+    for edge in border:
+        first, second = (v.co for v in edge.verts)
+        cost = {i: abs(first[i]) + abs(second[i]) for i in axes}
+        axis = min(cost, key=cost.get)
+        if cost[axis] <= 2 * reach:
+            for vert in edge.verts:
+                planes.setdefault(vert, set()).add(axis)
+    for vert, own in planes.items():
+        for axis in own:
+            vert.co[axis] = 0.0
+
+    # QuadWild can leave slivers along a curved border. Snapped, they lie flat
+    # in the plane and would be doubled by the mirror, so remove them.
+    flat = [f for f in bm.faces
+            if any(all(v.co[i] == 0.0 for v in f.verts) for i in axes)]
+    bmesh.ops.delete(bm, geom=flat, context="FACES")
+
+
+def _mirror(bm, axes, closed):
+    """Make the other half(s), welding along each mirror plane."""
+    _snap_to_planes(bm, axes, closed)
+    for axis in axes:
+        copy = bmesh.ops.duplicate(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:])
+        new_verts = [g for g in copy["geom"] if isinstance(g, bmesh.types.BMVert)]
+        new_faces = [g for g in copy["geom"] if isinstance(g, bmesh.types.BMFace)]
+        for vert in new_verts:
+            vert.co[axis] = -vert.co[axis]
+        bmesh.ops.reverse_faces(bm, faces=new_faces)
+        seam = [v for v in bm.verts if v.co[axis] == 0.0]
+        bmesh.ops.remove_doubles(bm, verts=seam, dist=max((v.co.length for v in bm.verts), default=1.0) * 1e-6)
+        bm.normal_update()

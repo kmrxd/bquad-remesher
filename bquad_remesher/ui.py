@@ -20,6 +20,10 @@ class BQUAD_PT_main(bpy.types.Panel):
         layout.use_property_split = True
         layout.use_property_decorate = False
         layout.prop(settings, "target_faces")
+        axes = layout.row(align=True, heading="Symmetry")
+        for name in ("symmetry_x", "symmetry_y", "symmetry_z"):
+            axes.prop(settings, name, toggle=True)
+        layout.prop(settings, "keep_groups")
         layout.prop(settings, "use_sharp")
         sub = layout.column()
         sub.active = settings.use_sharp
