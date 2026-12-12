@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.5
+- Fix: Suzanne and similar meshes were refused as non-manifold
+- Tests for the button's non-blocking path
+
 ## 0.0.4
 - Half, Same and Double quad count presets
 - Tests and per-platform build script

@@ -66,8 +66,7 @@ def prepare(obj, depsgraph, settings, workdir):
 
         bm.normal_update()
         _mark_features(bm, settings)
-        bmesh.ops.triangulate(bm, faces=bm.faces[:], quad_method="SHORT_EDGE",
-                              ngon_method="BEAUTY")
+        _triangulate(bm)
         bm.normal_update()
         bm.verts.index_update()
         bm.edges.index_update()
@@ -142,6 +141,25 @@ def _mark_features(bm, settings):
             or edge.seam
             or edge.calc_face_angle(0.0) > settings.sharp_angle
         )
+
+
+def _triangulate(bm):
+    """Triangulate without creating an edge that already exists.
+
+    Blender's short-diagonal method can pick a diagonal that another face
+    already uses (Suzanne has one), which makes the mesh non-manifold.
+    """
+    for face in [f for f in bm.faces if len(f.verts) == 4]:
+        a, b, c, d = face.verts
+        free = [pair for pair in ((a, c), (b, d)) if bm.edges.get(pair) is None]
+        if free:
+            first, second = min(free, key=lambda p: (p[0].co - p[1].co).length_squared)
+            _, loop = bmesh.utils.face_split(face, first, second)
+            loop.edge.tag = False
+    rest = [f for f in bm.faces if len(f.verts) > 3]
+    if rest:
+        bmesh.ops.triangulate(bm, faces=rest, quad_method="BEAUTY",
+                              ngon_method="BEAUTY")
 
 
 def _group_border(bm, first, second):

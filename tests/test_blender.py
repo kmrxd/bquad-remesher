@@ -56,6 +56,19 @@ class RemeshTest(unittest.TestCase):
         self.assertAlmostEqual(len(result.data.polygons), 2000, delta=300)
         self.assertTrue(original.hide_get())
 
+    def test_suzanne(self):
+        # Open mesh with separate eyes; one diagonal choice made it non-manifold.
+        for symmetric in (False, True):
+            with self.subTest(symmetric=symmetric):
+                self.setUp()
+                bpy.ops.mesh.primitive_monkey_add()
+                self.settings.symmetry_x = symmetric
+                self.settings.target_faces = 6000
+                s = stats(self.remesh())
+                self.assertEqual(s["sides"], {4})
+                self.assertEqual(s["nonmanifold"], 0)
+                self.assertGreater(s["faces"], 3000)
+
     def test_tiny_scaled_object(self):
         bpy.ops.mesh.primitive_uv_sphere_add(radius=0.0002, location=(3, 0, 0))
         original = bpy.context.active_object

@@ -35,6 +35,7 @@ the original is hidden, not deleted. `Esc` cancels.
 ## Develop
     python3 tools/fetch_libs.py     # download the libraries (checksum verified)
     python3 tests/test_blender.py   # needs the bpy module, or run inside Blender
+    python3 tests/test_modal.py     # the button path
     python3 tools/build.py          # zips in dist/
 
 ## Licence
