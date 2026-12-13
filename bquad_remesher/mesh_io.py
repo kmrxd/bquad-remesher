@@ -6,6 +6,7 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
 
 from . import guides, retri, sizing, transfer
 
@@ -32,6 +33,8 @@ class Source:
         self.materials = []
         self.face_sets = None
         self.smooth = []
+        self.creases = None  # points along the input's feature lines
+        self.folded = 0  # quads still facing inwards in the result
         self.preprocess = True  # let QuadWild retriangulate
         self.data = None  # UVs, weights and so on, see transfer.py
         self.keep_weights = True
@@ -106,6 +109,7 @@ def prepare(obj, depsgraph, settings, workdir, strokes=()):
 
         _write_obj(bm, os.path.join(workdir, "mesh.obj"))
         _write_sharp(bm, os.path.join(workdir, "mesh.sharp"))
+        source.creases = _sample_creases(bm)
         painted, adaptive = sizing.wanted(obj, settings)
         if painted or adaptive:
             source.size_file = os.path.join(workdir, "mesh.size")
@@ -273,6 +277,7 @@ def build_mesh(path, source, name):
                 pass  # repeated face or vertex
         for vert in bm.verts:
             vert.co = vert.co / source.factor + source.center
+        source.folded = _unfold(bm, source)
         bm.normal_update()
         _copy_face_data(bm, source)
         _mirror(bm, source.axes, source.closed)
@@ -285,6 +290,57 @@ def build_mesh(path, source, name):
         bm.free()
     mesh.update()
     return mesh
+
+
+def _sample_creases(bm, spacing=0.004):
+    feature = bm.edges.layers.int["bquad_feature"]
+    points = []
+    for edge in bm.edges:
+        if edge[feature]:
+            a, b = (v.co for v in edge.verts)
+            count = int((b - a).length / spacing) + 1
+            points += [a.lerp(b, i / count) for i in range(count + 1)]
+    tree = KDTree(len(points))
+    for i, point in enumerate(points):
+        tree.insert(point, i)
+    tree.balance()
+    return tree
+
+
+def _folded_faces(bm, tree):
+    """Faces pointing against the input surface underneath them."""
+    bm.normal_update()
+    folded = []
+    for face in bm.faces:
+        normal = tree.find_nearest(face.calc_center_median())[1]
+        if normal is not None and face.normal.dot(normal) < -0.5:
+            folded.append(face)
+    return folded
+
+
+def _unfold(bm, source, passes=30):
+    """Untangle quads QuadWild occasionally leaves folded over.
+
+    Their points are relaxed towards their neighbours and put back on the input
+    surface. Points on open borders or feature lines stay put where possible.
+    Returns how many faces are still folded.
+    """
+    folded = _folded_faces(bm, source.tree)
+    for attempt in range(passes):
+        if not folded:
+            break
+        verts = {v for f in folded for v in f.verts if not v.is_boundary}
+        free = {v for v in verts
+                if (source.creases.find(v.co)[2] or 1.0) > 0.004}
+        # If holding the feature lines has not worked, let their points move.
+        for vert in (free if free and attempt < passes // 2 else verts):
+            around = [e.other_vert(vert).co for e in vert.link_edges]
+            target = sum(around, Vector()) / len(around)
+            point = source.tree.find_nearest(vert.co.lerp(target, 0.7))[0]
+            if point is not None:
+                vert.co = point
+        folded = _folded_faces(bm, source.tree)
+    return len(folded)
 
 
 def _copy_face_data(bm, source):

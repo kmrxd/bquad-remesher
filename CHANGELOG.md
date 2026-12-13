@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.12
+- Fix: QuadWild could leave a few folded, inward-facing quads (seen on Windows
+  and macOS); they are now untangled
+
 ## 0.0.11
 - Density painting: paint where quads should be smaller or larger
 - Adaptive Size: smaller quads where the surface curves

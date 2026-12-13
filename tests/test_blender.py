@@ -14,7 +14,9 @@ import unittest
 
 import bpy  # must come before bmesh when using the bpy module
 import bmesh
+from mathutils.bvhtree import BVHTree
 from mathutils.geometry import intersect_point_line
+from mathutils.kdtree import KDTree
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import bquad_remesher  # noqa: E402
@@ -428,6 +430,25 @@ class RemeshTest(unittest.TestCase):
         self.assertEqual(bpy.context.mode, "PAINT_WEIGHT")
         self.assertEqual(bpy.ops.bquad.finish_density(), {"FINISHED"})
         self.assertIn("BQuad Density", bpy.context.active_object.vertex_groups)
+
+    def test_folded_quads_are_untangled(self):
+        # A flat 6x6 grid with one point dragged past its neighbours.
+        grid = bmesh.new()
+        bmesh.ops.create_grid(grid, x_segments=6, y_segments=6, size=1.0)
+        source = bquad_remesher.mesh_io.Source()
+        source.tree = BVHTree.FromBMesh(grid)
+        source.creases = KDTree(0)
+        source.creases.balance()
+        grid.verts.ensure_lookup_table()
+        inner = next(v for v in grid.verts
+                     if not v.is_boundary and v.co.length < 0.3)
+        inner.co.x += 0.8
+        self.assertGreater(len(bquad_remesher.mesh_io._folded_faces(
+            grid, source.tree)), 0)
+        self.assertEqual(bquad_remesher.mesh_io._unfold(grid, source), 0)
+        grid.normal_update()
+        self.assertTrue(all(f.normal.z > 0.99 for f in grid.faces))
+        grid.free()
 
     def test_presets(self):
         bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32)

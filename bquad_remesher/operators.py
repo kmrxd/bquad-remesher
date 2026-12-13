@@ -66,7 +66,10 @@ class BQUAD_OT_remesh(bpy.types.Operator):
         self._job.cleanup()
 
         count = len(mesh.polygons)
-        if count > self._target * 1.25:
+        if self._source.folded:
+            self.report({"WARNING"}, f"Made {count} faces; {self._source.folded} "
+                        "may be folded. Check the result or change the quad count")
+        elif count > self._target * 1.25:
             self.report({"WARNING"}, f"Made {count} quads; this shape could not go "
                         "as low as requested. Try turning off Detect Edges")
         else:
