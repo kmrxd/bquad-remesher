@@ -10,11 +10,15 @@ are downloaded first, each at its pinned commit.
 The libraries are written to native/built/<platform>/ and copied into the
 add-on's engine folder.
 """
+import hashlib
 import os
 import pathlib
 import platform
 import shutil
 import subprocess
+import tarfile
+import time
+import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NATIVE = ROOT / "native"
@@ -29,6 +33,12 @@ SYSTEMS = {
                ["-G", "Ninja", "-DCMAKE_OSX_ARCHITECTURES=arm64",
                 "-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0"]),
 }
+
+# GMM is a release archive, not a repository; its server is sometimes busy.
+GMM_SERVERS = ("https://download-mirror.savannah.gnu.org",
+               "https://download.savannah.gnu.org")
+GMM_ARCHIVE = "releases/getfem/stable/gmm-5.4.2.tar.gz"
+GMM_SHA224 = "8f4951901a55a1d1987d8199ed0e0b36ff2da26c870a4c3d55694a14"
 
 
 def run(*command):
@@ -59,9 +69,58 @@ def fetch_dependencies():
         stamp.write_text(commit)
 
 
+def fetch_gmm():
+    target = SOURCE / "libs" / "gmm"
+    if (target / "include" / "gmm").is_dir():
+        return target / "include"
+    for attempt in range(4):
+        for server in GMM_SERVERS:
+            try:
+                with urllib.request.urlopen(f"{server}/{GMM_ARCHIVE}",
+                                            timeout=60) as reply:
+                    data = reply.read()
+            except OSError as error:
+                print(f"{server}: {error}", flush=True)
+                continue
+            if hashlib.sha224(data).hexdigest() != GMM_SHA224:
+                print(f"{server}: checksum mismatch", flush=True)
+                continue
+            BUILD.mkdir(parents=True, exist_ok=True)
+            (BUILD / "gmm.tar.gz").write_bytes(data)
+            with tarfile.open(BUILD / "gmm.tar.gz") as archive:
+                archive.extractall(BUILD / "gmm", filter="data")
+            shutil.copytree(next((BUILD / "gmm").iterdir()), target,
+                            dirs_exist_ok=True)
+            return target / "include"
+        time.sleep(20 * (attempt + 1))
+    raise SystemExit("could not download GMM")
+
+
+def patch_dependencies():
+    """Remove a vcglib method that newer Clang refuses to compile.
+
+    ImporterPLY::LoadCamera uses members the class does not have. Nothing calls
+    it, so older compilers never looked inside.
+    """
+    path = SOURCE / "libs" / "vcglib" / "wrap" / "io_trimesh" / "import_ply.h"
+    text = path.read_text(encoding="utf-8", errors="surrogateescape")
+    start = text.find("int LoadCamera(const char * filename)")
+    if start < 0:
+        return
+    depth = 0
+    for end in range(text.index("{", start), len(text)):
+        depth += {"{": 1, "}": -1}.get(text[end], 0)
+        if depth == 0:
+            break
+    path.write_text(text[:start] + text[end + 1:], encoding="utf-8",
+                    errors="surrogateescape")
+
+
 def main():
     name, pattern, options = SYSTEMS[platform.system()]
     fetch_dependencies()
+    patch_dependencies()
+    gmm = fetch_gmm()
     if name != "linux-x64":
         # Newer Clang rejects an old template spelling in vcglib by default.
         # CMake adds CXXFLAGS to its own defaults on the first configure.
@@ -69,6 +128,7 @@ def main():
             os.environ.get("CXXFLAGS", "")
             + " -Wno-missing-template-arg-list-after-template-kw").strip()
     run("cmake", "-S", SOURCE, "-B", BUILD, *options,
+        f"-DGMM_INCLUDE_DIR={gmm.as_posix()}",
         "-DCMAKE_BUILD_TYPE=Release",
         "-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON",
         # Some dependencies still ask for very old CMake behaviour.
