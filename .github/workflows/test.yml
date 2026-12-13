@@ -1,0 +1,45 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.platform }}, Blender ${{ matrix.blender }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        blender: ["5.0.1", "5.3.1"]
+        include:
+          - {os: ubuntu-latest, platform: linux-x64}
+          - {os: windows-latest, platform: windows-x64}
+          - {os: macos-latest, platform: macos-arm64}
+          - {blender: "5.0.1", python: "3.11"}
+          - {blender: "5.3.1", python: "3.13"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libgl1
+      - name: Install Blender as a Python module
+        run: python -m pip install bpy==${{ matrix.blender }}
+      - name: Download the QuadWild libraries
+        run: python tools/fetch_libs.py ${{ matrix.platform }}
+      - name: Remesh tests
+        run: python tests/test_blender.py
+      - name: Button path test
+        run: python tests/test_modal.py

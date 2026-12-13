@@ -3,6 +3,19 @@
 One-click quad remeshing for **Blender 5.0 and newer**, powered by QuadWild with
 the Bi-MDF solver.
 
+**Built on [QRemeshify](https://github.com/ksami/QRemeshify) by ksami.**
+
+## Credits
+| Project | What BQuad Remesher takes from it |
+|---|---|
+| [QRemeshify](https://github.com/ksami/QRemeshify) | The compiled QuadWild libraries (release 1.1.0), the solver config files and the Python bindings, adapted in `engine/worker.py` |
+| [QuadWild](https://github.com/nicopietroni/quadwild) | The remeshing method: field, patch tracing and quadrangulation |
+| [QuadWild Bi-MDF](https://github.com/cgg-bern/quadwild-bimdf) | The fast solver QuadWild uses here |
+
+New in this project: running QuadWild in its own process, target quad count,
+symmetry, group keeping, data transfer, guide strokes and mesh preparation.
+All four projects are GPL; see `THIRD_PARTY.md`.
+
 ## Install
 1. Get the zip for your system: `windows-x64`, `linux-x64` or `macos-arm64`
    (Apple Silicon).

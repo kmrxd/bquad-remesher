@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- README credits QRemeshify and the QuadWild projects
+- Automatic tests on Linux, Windows and macOS
+
 ## 0.0.10
 - Fix: the cleanup step took time proportional to the square of the point
   count, so dense meshes sat for minutes before remeshing started (since 0.0.2)
