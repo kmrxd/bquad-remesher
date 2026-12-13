@@ -52,15 +52,29 @@ def _is_corner(vert, lines):
 
 
 def _collapse(bm, feature, limit):
+    """Merge away short edges, in batches.
+
+    Every bmesh operator call costs time proportional to the whole mesh, so
+    edges that do not touch each other are welded together in one call.
+    """
+    for _ in range(12):
+        merged = _collapse_batch(bm, feature, limit)
+        if merged <= len(bm.verts) // 100:
+            return
+
+
+def _collapse_batch(bm, feature, limit):
     bm.normal_update()
     short = sorted((e for e in bm.edges if e.calc_length() < limit),
                    key=lambda e: e.calc_length())
+    locked = set()  # points whose surroundings already change in this batch
+    weld, keep_lines = {}, []
     for edge in short:
-        if not edge.is_valid or edge.calc_length() >= limit:
-            continue
         if len(edge.link_faces) != 2:
             continue  # leave open borders alone
         a, b = edge.verts
+        if a in locked or b in locked:
+            continue
         lines_a, lines_b = _feature_edges(a, feature), _feature_edges(b, feature)
         if lines_a and lines_b and not edge[feature]:
             continue  # would pinch two feature lines together
@@ -69,24 +83,29 @@ def _collapse(bm, feature, limit):
             a, b, lines_a, lines_b = b, a, lines_b, lines_a
         if lines_a and _is_corner(a, lines_a):
             continue
-        target = b.co.copy() if lines_b else (a.co + b.co) / 2
         near_a = {e.other_vert(a) for e in a.link_edges}
         near_b = {e.other_vert(b) for e in b.link_edges}
+        if not locked.isdisjoint(near_a | near_b):
+            continue
         shared = near_a & near_b
         if len(shared) != 2 or any(len(v.link_edges) <= 3 for v in shared):
             continue  # collapsing would make the mesh non-manifold
+        target = b.co.copy() if lines_b else (a.co + b.co) / 2
         if _folds(a, b, target) or _folds(b, a, target):
             continue
-        keep_lines = [v for v in shared
-                      if any(e[feature] for e in v.link_edges
-                             if e.other_vert(v) in (a, b))]
-        bmesh.ops.pointmerge(bm, verts=[b, a], merge_co=target)
-        survivor = a if a.is_valid else b
-        for other in keep_lines:
-            merged = bm.edges.get((survivor, other))
-            if merged is not None:
-                merged[feature] = 1
-        survivor.normal_update()
+        keep_lines += [(b, v) for v in shared
+                       if any(e[feature] for e in v.link_edges
+                              if e.other_vert(v) in (a, b))]
+        b.co = target
+        weld[a] = b
+        locked |= near_a | near_b
+    if weld:
+        bmesh.ops.weld_verts(bm, targetmap=weld)
+        for survivor, other in keep_lines:
+            joined = bm.edges.get((survivor, other))
+            if joined is not None:
+                joined[feature] = 1
+    return len(weld)
 
 
 def _folds(vert, other, target):

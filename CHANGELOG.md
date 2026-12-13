@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.9
+- Fix: preparing dense meshes with guides, group borders or seams was far too
+  slow (minutes); edges are now merged in batches
+
 ## 0.0.8
 - Guide strokes: draw curves on the mesh and the quad edges follow them
 
