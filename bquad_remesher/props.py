@@ -28,6 +28,16 @@ class BQUAD_Settings(PropertyGroup):
     keep_shape_keys: BoolProperty(
         name="Shape Keys", default=True,
         description="Copy shape keys. The basis shape is what gets remeshed")
+    adaptive: FloatProperty(
+        name="Adaptive Size", subtype="FACTOR", default=0.0, min=0.0, max=1.0,
+        description="Smaller quads where the surface curves, larger where flat")
+    use_density: BoolProperty(
+        name="Use Density Paint", default=True,
+        description='Use the "BQuad Density" vertex group to vary quad size')
+    density: FloatProperty(
+        name="Painted Density", default=2.0, min=0.33, max=3.0,
+        description="At full paint quads are this many times narrower. "
+                    "Below 1 makes them wider")
     use_guides: BoolProperty(
         name="Use Guides", default=True,
         description="Make quad edges follow the curves in the guide collection")

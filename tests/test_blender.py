@@ -344,6 +344,84 @@ class RemeshTest(unittest.TestCase):
         self.assertEqual(stats(self.remesh())["sides"], {4})
         self.assertLess(time.monotonic() - start, 90)  # took minutes before
 
+    def edge_ratio(self, result):
+        """Mean edge length in the top cap divided by that in the bottom cap."""
+        verts = result.data.vertices
+        top, bottom = [], []
+        for edge in result.data.edges:
+            a, b = (verts[i].co for i in edge.vertices)
+            z = (a.z + b.z) / 2
+            if abs(z) > 0.35:
+                (top if z > 0 else bottom).append((a - b).length)
+        return (sum(top) / len(top)) / (sum(bottom) / len(bottom))
+
+    def painted_sphere(self, density, **settings):
+        self.setUp()
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
+        original = bpy.context.active_object
+        group = original.vertex_groups.new(name="BQuad Density")
+        for v in original.data.vertices:
+            weight = min(max((v.co.z + 0.15) / 0.3, 0.0), 1.0)
+            group.add([v.index], weight, "REPLACE")
+        self.settings.density = density
+        self.settings.target_faces = 3000
+        for name, value in settings.items():
+            setattr(self.settings, name, value)
+        result = self.remesh()
+        self.assert_clean(result, 4.17)
+        self.assertAlmostEqual(len(result.data.polygons), 3000, delta=600)
+        for v in result.data.vertices:
+            self.assertAlmostEqual(v.co.length, 1.0, delta=0.02)  # shape kept
+        return result
+
+    def test_painted_density(self):
+        even = self.edge_ratio(self.painted_sphere(1.0))
+        dense = self.edge_ratio(self.painted_sphere(2.0))
+        sparse = self.edge_ratio(self.painted_sphere(0.5))
+        print(f"\n  painted/unpainted edge length: {sparse:.2f} at 0.5x, "
+              f"{even:.2f} at 1x, {dense:.2f} at 2x")
+        self.assertAlmostEqual(even, 1.0, delta=0.15)
+        self.assertLess(dense, 0.75)
+        self.assertGreater(sparse, 1.35)
+
+    def test_density_with_symmetry(self):
+        # Weaker than without symmetry: a half mesh has fewer, larger patches,
+        # and quad size can only change from patch to patch.
+        self.assertLess(self.edge_ratio(self.painted_sphere(2.0, symmetry_x=True)),
+                        0.85)
+
+    def test_adaptive_size(self):
+        """A long ellipsoid gets smaller quads at its sharply curved ends."""
+        ratios = []
+        for amount in (0.0, 1.0):
+            self.setUp()
+            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
+            for v in bpy.context.active_object.data.vertices:
+                v.co.x *= 3
+            self.settings.adaptive = amount
+            self.settings.target_faces = 3000
+            result = self.remesh()
+            self.assertEqual(stats(result)["sides"], {4})
+            verts = result.data.vertices
+            ends, middle = [], []
+            for edge in result.data.edges:
+                a, b = (verts[i].co for i in edge.vertices)
+                x = abs(a.x + b.x) / 2
+                if x > 2.4:
+                    ends.append((a - b).length)
+                elif x < 1.0:
+                    middle.append((a - b).length)
+            ratios.append((sum(ends) / len(ends)) / (sum(middle) / len(middle)))
+        print(f"\n  end/middle edge length: {ratios[0]:.2f} off, {ratios[1]:.2f} on")
+        self.assertLess(ratios[1], ratios[0] * 0.8)
+
+    def test_paint_density_operators(self):
+        bpy.ops.mesh.primitive_cube_add()
+        self.assertEqual(bpy.ops.bquad.paint_density(), {"FINISHED"})
+        self.assertEqual(bpy.context.mode, "PAINT_WEIGHT")
+        self.assertEqual(bpy.ops.bquad.finish_density(), {"FINISHED"})
+        self.assertIn("BQuad Density", bpy.context.active_object.vertex_groups)
+
     def test_presets(self):
         bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32)
         bpy.ops.bquad.set_target(ratio=1.0)

@@ -39,7 +39,7 @@ class BQUAD_OT_remesh(bpy.types.Operator):
             self._job = process.Job(
                 workdir, settings,
                 max(settings.target_faces >> len(self._source.axes), 1),
-                self._source.preprocess)
+                self._source.preprocess, self._source.size_file)
         except (mesh_io.MeshError, OSError) as error:
             shutil.rmtree(workdir, ignore_errors=True)
             self.report({"ERROR"}, str(error))

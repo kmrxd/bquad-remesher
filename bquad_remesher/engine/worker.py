@@ -181,6 +181,13 @@ def run(job):
     if not os.path.isfile(traced):
         raise RuntimeError("QuadWild could not trace this surface")
 
+    warp = None
+    if job.get("size"):
+        stage("Applying density")
+        sys.path.insert(0, HERE)
+        import density
+        warp = density.Warp(traced, os.path.basename(job["size"]))
+
     output = base + "_rem_p0_0_quadrangulation.obj"
     smoothed = base + "_rem_p0_0_quadrangulation_smooth.obj"
     final = smoothed if job["smooth"] else output
@@ -224,6 +231,9 @@ def run(job):
         if abs(new_scale - scale) / scale < 0.01:
             break
         scale = new_scale
+
+    if warp:
+        warp.restore(best[2])
 
     return {"output": os.path.join(workdir, best[2]), "faces": best[1], "scale": best[3]}
 

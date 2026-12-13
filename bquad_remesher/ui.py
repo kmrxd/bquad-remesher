@@ -19,6 +19,13 @@ class BQUAD_PT_main(bpy.types.Panel):
             layout.operator("bquad.finish_guide", icon="CHECKMARK")
             return
 
+        if context.mode == "PAINT_WEIGHT" and active and \
+                active.vertex_groups.active and \
+                active.vertex_groups.active.name == "BQuad Density":
+            layout.label(text="Paint where detail is needed, then:")
+            layout.operator("bquad.finish_density", icon="CHECKMARK")
+            return
+
         row = layout.row()
         row.scale_y = 1.6
         row.operator("bquad.remesh", text="Remesh", icon="MOD_REMESH")
@@ -33,6 +40,12 @@ class BQUAD_PT_main(bpy.types.Panel):
         for name in ("symmetry_x", "symmetry_y", "symmetry_z"):
             axes.prop(settings, name, toggle=True)
         layout.prop(settings, "keep_groups")
+        layout.prop(settings, "adaptive")
+        box = layout.box()
+        box.operator("bquad.paint_density", icon="BRUSH_DATA")
+        box.prop(settings, "use_density")
+        box.prop(settings, "density")
+
         box = layout.box()
         row = box.row(align=True)
         row.operator("bquad.draw_guide", icon="GREASEPENCIL")

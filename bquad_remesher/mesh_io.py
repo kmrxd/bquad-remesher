@@ -7,7 +7,7 @@ import bpy
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
-from . import guides, retri, transfer
+from . import guides, retri, sizing, transfer
 
 # QuadWild misbehaves on very small or very large coordinates, so every mesh is
 # scaled to this size on the way in and scaled back on the way out.
@@ -36,6 +36,7 @@ class Source:
         self.data = None  # UVs, weights and so on, see transfer.py
         self.keep_weights = True
         self.strokes = (0, 0)  # guide strokes found, used
+        self.size_file = None  # per-point quad size, when it varies
 
 
 def prepare(obj, depsgraph, settings, workdir, strokes=()):
@@ -105,6 +106,11 @@ def prepare(obj, depsgraph, settings, workdir, strokes=()):
 
         _write_obj(bm, os.path.join(workdir, "mesh.obj"))
         _write_sharp(bm, os.path.join(workdir, "mesh.sharp"))
+        painted, adaptive = sizing.wanted(obj, settings)
+        if painted or adaptive:
+            source.size_file = os.path.join(workdir, "mesh.size")
+            weights = sizing.painted_weights(obj, mesh) if painted else None
+            sizing.write(source.size_file, bm, source, settings, weights)
     finally:
         bm.free()
         evaluated.to_mesh_clear()

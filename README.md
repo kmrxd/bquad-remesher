@@ -13,7 +13,8 @@ the Bi-MDF solver.
 | [QuadWild Bi-MDF](https://github.com/cgg-bern/quadwild-bimdf) | The fast solver QuadWild uses here |
 
 New in this project: running QuadWild in its own process, target quad count,
-symmetry, group keeping, data transfer, guide strokes and mesh preparation.
+symmetry, group keeping, data transfer, guide strokes, density control and mesh
+preparation.
 All four projects are GPL; see `THIRD_PARTY.md`.
 
 ## Install
@@ -34,6 +35,8 @@ the original is hidden, not deleted. `Esc` cancels.
 | Keep Groups | Follows material and face set borders |
 | Draw Guide | Draw strokes on the mesh, press Done Drawing, then Remesh |
 | Use Guides, Guides | Switch strokes off, or pick another collection of curves |
+| Adaptive Size | Smaller quads where the surface curves, larger where flat |
+| Paint Density, Painted Density | Paint where quads should be narrower (above 1) or wider (below 1) |
 | Keep UVs | Copies UVs and follows UV island borders (off by default) |
 | Keep Colors, Weights, Shape Keys | Copies them; a rigged mesh is remeshed at rest |
 | Detect Edges, Angle | Follows sharp edges, seams and hard angles |
@@ -54,7 +57,9 @@ the original is hidden, not deleted. `Esc` cancels.
   inside Blender, which is slower and can pause the interface on dense meshes.
 - Preparation and data transfer run inside Blender and pause the interface; on
   very dense meshes (hundreds of thousands of faces) expect tens of seconds.
-- No density painting yet.
+- Painted density is approximate: quad size changes from patch to patch, so
+  small painted spots have little effect, and the effect is weaker with
+  symmetry on.
 - A torus with all three symmetry axes can leave a few non-manifold edges.
 
 ## Develop
