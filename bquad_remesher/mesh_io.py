@@ -7,6 +7,8 @@ import bpy
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
+from . import retri
+
 # QuadWild misbehaves on very small or very large coordinates, so every mesh is
 # scaled to this size on the way in and scaled back on the way out.
 WORK_SIZE = 2.0
@@ -30,6 +32,7 @@ class Source:
         self.materials = []
         self.face_sets = None
         self.smooth = []
+        self.preprocess = True  # let QuadWild retriangulate
 
 
 def prepare(obj, depsgraph, settings, workdir):
@@ -66,11 +69,11 @@ def prepare(obj, depsgraph, settings, workdir):
 
         bm.normal_update()
         _mark_features(bm, settings)
+        flat_lines = _has_flat_features(bm, settings)
         _triangulate(bm)
         bm.normal_update()
-        bm.verts.index_update()
-        bm.edges.index_update()
-        bm.faces.index_update()
+        source.preprocess = settings.preprocess and not flat_lines
+        _remember_faces(bm, source, settings.keep_groups)
 
         bad = sum(1 for e in bm.edges if len(e.link_faces) > 2)
         if bad:
@@ -78,7 +81,16 @@ def prepare(obj, depsgraph, settings, workdir):
                 f"{bad} edges are shared by three or more faces. "
                 "Fix them or run a Voxel Remesh first")
 
-        _remember_faces(bm, source, settings.keep_groups)
+        feature = bm.edges.layers.int.new("bquad_feature")
+        for edge in bm.edges:
+            edge[feature] = edge.tag
+        if settings.preprocess and flat_lines:
+            quads = settings.target_faces >> len(source.axes)
+            retri.retriangulate(bm, feature, quads)
+        bm.verts.index_update()
+        bm.edges.index_update()
+        bm.faces.index_update()
+
         _write_obj(bm, os.path.join(workdir, "mesh.obj"))
         _write_sharp(bm, os.path.join(workdir, "mesh.sharp"))
     finally:
@@ -143,6 +155,15 @@ def _mark_features(bm, settings):
         )
 
 
+def _has_flat_features(bm, settings):
+    """Are there lines that angle detection alone would not find?"""
+    return any(
+        edge.tag and len(edge.link_faces) == 2
+        and (not settings.use_sharp
+             or edge.calc_face_angle(0.0) <= settings.sharp_angle)
+        for edge in bm.edges)
+
+
 def _triangulate(bm):
     """Triangulate without creating an edge that already exists.
 
@@ -179,10 +200,10 @@ def _write_obj(bm, path):
 
 def _write_sharp(bm, path):
     """QuadWild's format: convexity, face index, edge index within the face."""
+    feature = bm.edges.layers.int["bquad_feature"]
     lines = []
     for edge in bm.edges:
-        # Triangulation adds only new, untagged edges, so tags still hold.
-        if not edge.tag or not edge.link_faces:
+        if not edge[feature] or not edge.link_faces:
             continue
         face = edge.link_faces[0]
         local = next(i for i, e in enumerate(face.edges) if e == edge)

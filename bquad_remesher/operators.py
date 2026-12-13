@@ -35,7 +35,8 @@ class BQUAD_OT_remesh(bpy.types.Operator):
                 obj, context.evaluated_depsgraph_get(), settings, workdir)
             self._job = process.Job(
                 workdir, settings,
-                max(settings.target_faces >> len(self._source.axes), 1))
+                max(settings.target_faces >> len(self._source.axes), 1),
+                self._source.preprocess)
         except (mesh_io.MeshError, OSError) as error:
             shutil.rmtree(workdir, ignore_errors=True)
             self.report({"ERROR"}, str(error))

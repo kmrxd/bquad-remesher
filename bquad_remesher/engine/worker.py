@@ -155,13 +155,17 @@ def run(job):
     base = os.path.splitext(mesh)[0]
     sharp = os.path.basename(job["sharp"])
 
+    # Feature lines come from Blender: sharp edges, borders and group borders.
+    with open(os.path.join(workdir, sharp), encoding="ascii") as handle:
+        has_features = int(handle.readline()) > 0
+
     stage("Analysing surface")
     params = Parameters(
         remesh=job["preprocess"],
         sharpAngle=job["sharp_angle"] if job["use_sharp"] else -1,
         alpha=0.01,
         scaleFact=1,
-        hasFeature=job["use_sharp"],
+        hasFeature=has_features,
         hasField=False,
     )
     quadwild.remeshAndField2(

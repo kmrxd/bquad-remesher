@@ -1,0 +1,124 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Even out a triangle mesh without moving or losing its feature lines.
+
+QuadWild's own preprocessing only keeps creases it can detect by angle. Borders
+between materials or face sets, seams and guide strokes on a smooth surface are
+dropped, so meshes that have such lines are retriangulated here instead.
+"""
+import math
+
+import bmesh
+from mathutils.bvhtree import BVHTree
+
+MIN_TRIANGLES = 8000
+MAX_TRIANGLES = 30000
+ITERATIONS = 4
+
+
+def retriangulate(bm, feature, target_quads):
+    """bm must be triangles; feature is an int edge layer (1 = keep)."""
+    wanted = min(max(4 * target_quads, MIN_TRIANGLES), MAX_TRIANGLES)
+    area = sum(f.calc_area() for f in bm.faces)
+    length = math.sqrt(4.0 * area / (math.sqrt(3.0) * wanted))
+    surface = BVHTree.FromBMesh(bm)
+    for _ in range(ITERATIONS):
+        _split(bm, length * 4 / 3)
+        _collapse(bm, feature, length * 4 / 5)
+        _flip(bm, feature)
+        _relax(bm, feature, surface)
+    bm.normal_update()
+
+
+def _split(bm, limit):
+    for _ in range(12):
+        long_edges = [e for e in bm.edges if e.calc_length() > limit]
+        if not long_edges:
+            return
+        bmesh.ops.subdivide_edges(bm, edges=long_edges, cuts=1)
+        bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3],
+                              quad_method="BEAUTY", ngon_method="BEAUTY")
+
+
+def _feature_edges(vert, feature):
+    return [e for e in vert.link_edges if e[feature] or len(e.link_faces) != 2]
+
+
+def _is_corner(vert, lines):
+    """A point of a feature line that must not move."""
+    if len(lines) != 2:
+        return True
+    a, b = (e.other_vert(vert).co - vert.co for e in lines)
+    return a.length == 0 or b.length == 0 or a.angle(b) < math.radians(150)
+
+
+def _collapse(bm, feature, limit):
+    bm.normal_update()
+    short = sorted((e for e in bm.edges if e.calc_length() < limit),
+                   key=lambda e: e.calc_length())
+    for edge in short:
+        if not edge.is_valid or edge.calc_length() >= limit:
+            continue
+        if len(edge.link_faces) != 2:
+            continue  # leave open borders alone
+        a, b = edge.verts
+        lines_a, lines_b = _feature_edges(a, feature), _feature_edges(b, feature)
+        if lines_a and lines_b and not edge[feature]:
+            continue  # would pinch two feature lines together
+        # Keep `b`: the one on a feature line, preferably a corner.
+        if lines_a and (not lines_b or _is_corner(a, lines_a)):
+            a, b, lines_a, lines_b = b, a, lines_b, lines_a
+        if lines_a and _is_corner(a, lines_a):
+            continue
+        target = b.co.copy() if lines_b else (a.co + b.co) / 2
+        near_a = {e.other_vert(a) for e in a.link_edges}
+        near_b = {e.other_vert(b) for e in b.link_edges}
+        shared = near_a & near_b
+        if len(shared) != 2 or any(len(v.link_edges) <= 3 for v in shared):
+            continue  # collapsing would make the mesh non-manifold
+        if _folds(a, b, target) or _folds(b, a, target):
+            continue
+        keep_lines = [v for v in shared
+                      if any(e[feature] for e in v.link_edges
+                             if e.other_vert(v) in (a, b))]
+        bmesh.ops.pointmerge(bm, verts=[b, a], merge_co=target)
+        survivor = a if a.is_valid else b
+        for other in keep_lines:
+            merged = bm.edges.get((survivor, other))
+            if merged is not None:
+                merged[feature] = 1
+        survivor.normal_update()
+
+
+def _folds(vert, other, target):
+    """Would moving vert to target flip or flatten one of its faces?"""
+    for face in vert.link_faces:
+        if other in face.verts:
+            continue
+        points = [target if v == vert else v.co for v in face.verts]
+        normal = (points[1] - points[0]).cross(points[2] - points[0])
+        face.normal_update()
+        if normal.length == 0 or normal.normalized().dot(face.normal) < 0.5:
+            return True
+    return False
+
+
+def _flip(bm, feature):
+    edges = [e for e in bm.edges if not e[feature] and len(e.link_faces) == 2]
+    bm.normal_update()
+    bmesh.ops.beautify_fill(bm, faces=bm.faces[:], edges=edges, method="AREA")
+
+
+def _relax(bm, feature, surface):
+    bm.normal_update()
+    moves = []
+    for vert in bm.verts:
+        if _feature_edges(vert, feature):
+            continue
+        around = [e.other_vert(vert).co for e in vert.link_edges]
+        offset = sum(around, vert.co * 0) / len(around) - vert.co
+        offset -= vert.normal * offset.dot(vert.normal)
+        point = surface.find_nearest(vert.co + offset * 0.7)[0]
+        if point is not None:
+            moves.append((vert, point))
+    for vert, point in moves:
+        vert.co = point

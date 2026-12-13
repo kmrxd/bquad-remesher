@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.6
+- Fix: material borders, face set borders and seams on smooth surfaces were
+  not followed. QuadWild's preprocessing dropped them, and with Detect Edges off
+  they were never passed on.
+
 ## 0.0.5
 - Fix: Suzanne and similar meshes were refused as non-manifold
 - Tests for the button's non-blocking path

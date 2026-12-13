@@ -12,6 +12,7 @@ import unittest
 
 import bpy  # must come before bmesh when using the bpy module
 import bmesh
+from mathutils.geometry import intersect_point_line
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import bquad_remesher  # noqa: E402
@@ -29,6 +30,44 @@ def stats(obj):
     }
     bm.free()
     return result
+
+
+def distance_to_edges(obj, points):
+    """Mean and largest distance from each point to the nearest mesh edge."""
+    verts = obj.data.vertices
+    segments = [(verts[a].co.copy(), verts[b].co.copy())
+                for a, b in (e.vertices for e in obj.data.edges)]
+
+    def nearest(point):
+        best = float("inf")
+        for a, b in segments:
+            closest, t = intersect_point_line(point, a, b)
+            closest = a if t < 0 else b if t > 1 else closest
+            best = min(best, (point - closest).length)
+        return best
+
+    found = [nearest(p) for p in points]
+    return sum(found) / len(found), max(found)
+
+
+def material_border(obj):
+    """Midpoints of the edges between different materials."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    points = [(e.verts[0].co + e.verts[1].co) / 2 for e in bm.edges
+              if len(e.link_faces) == 2
+              and e.link_faces[0].material_index != e.link_faces[1].material_index]
+    bm.free()
+    return points
+
+
+def paint_halves(obj):
+    """Two materials with a tilted border that no default layout follows."""
+    for name in ("low", "high"):
+        obj.data.materials.append(bpy.data.materials.new(name))
+    for polygon in obj.data.polygons:
+        c = polygon.center
+        polygon.material_index = int(c.z + 0.45 * c.x > 0.2)
 
 
 class RemeshTest(unittest.TestCase):
@@ -107,6 +146,29 @@ class RemeshTest(unittest.TestCase):
         self.assertEqual({p.material_index for p in result.polygons}, {0, 1})
         values = {d.value for d in result.attributes[".sculpt_face_set"].data}
         self.assertEqual(values, {1, 2})
+
+    def test_group_borders_are_followed(self):
+        for detect_edges in (True, False):
+            with self.subTest(detect_edges=detect_edges):
+                self.setUp()
+                bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
+                original = bpy.context.active_object
+                paint_halves(original)
+                self.settings.use_sharp = detect_edges
+                self.settings.target_faces = 1500
+                result = self.remesh()
+                mean, worst = distance_to_edges(result, material_border(original))
+                self.assertLess(mean, 0.004)  # about 0.015 when ignored
+                self.assertLess(worst, 0.03)
+                self.assert_clean(result, 4.17)
+
+    def test_borders_on_suzanne_with_symmetry(self):
+        bpy.ops.mesh.primitive_monkey_add()
+        paint_halves(bpy.context.active_object)
+        self.settings.symmetry_x = True
+        self.settings.target_faces = 4000
+        s = stats(self.remesh())
+        self.assertEqual((s["sides"], s["nonmanifold"]), ({4}, 0))
 
     def test_presets(self):
         bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32)

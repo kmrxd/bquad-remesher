@@ -34,7 +34,7 @@ def _command(job_path):
 
 
 class Job:
-    def __init__(self, workdir, settings, target_faces):
+    def __init__(self, workdir, settings, target_faces, preprocess):
         self.workdir = workdir
         self.log_path = os.path.join(workdir, "log.txt")
         self.result_path = os.path.join(workdir, "result.json")
@@ -44,7 +44,7 @@ class Job:
                 "mesh": os.path.join(workdir, "mesh.obj"),
                 "sharp": os.path.join(workdir, "mesh.sharp"),
                 "result": self.result_path,
-                "preprocess": settings.preprocess,
+                "preprocess": preprocess,
                 "use_sharp": settings.use_sharp,
                 "sharp_angle": settings.sharp_angle * 57.29577951308232,
                 "smooth": settings.smooth,
