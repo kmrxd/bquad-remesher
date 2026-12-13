@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.13
+- Fix: the fold repair added in 0.0.12 looked in the wrong place when symmetry
+  was on, so it did nothing there
+
 ## 0.0.12
 - Fix: QuadWild could leave a few folded, inward-facing quads (seen on Windows
   and macOS); they are now untangled

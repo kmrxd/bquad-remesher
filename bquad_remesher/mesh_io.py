@@ -275,9 +275,10 @@ def build_mesh(path, source, name):
                 bm.faces.new([made[i] for i in face])
             except ValueError:
                 pass  # repeated face or vertex
+        # Still in working coordinates here, like source.tree.
+        source.folded = _unfold(bm, source)
         for vert in bm.verts:
             vert.co = vert.co / source.factor + source.center
-        source.folded = _unfold(bm, source)
         bm.normal_update()
         _copy_face_data(bm, source)
         _mirror(bm, source.axes, source.closed)

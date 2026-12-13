@@ -5,18 +5,17 @@ Run either way, after tools/fetch_libs.py:
     python tests/test_blender.py                      (with the bpy module)
     blender --background --python tests/test_blender.py
 """
-import base64
 import itertools
-import json
 import math
 import pathlib
 import sys
+import tempfile
 import time
 import unittest
-import zlib
 
 import bpy  # must come before bmesh when using the bpy module
 import bmesh
+from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.geometry import intersect_point_line
 from mathutils.kdtree import KDTree
@@ -229,13 +228,7 @@ class RemeshTest(unittest.TestCase):
                 boxes = [(min(u.x for u in q), max(u.x for u in q),
                           min(u.y for u in q), max(u.y for u in q)) for q in islands]
                 normals = [p.normal.copy() for p in source.polygons]
-                job = bquad_remesher.process.Job
-                cleanup, kept = job.cleanup, []
-                job.cleanup = lambda done: kept.append(done.workdir)
-                try:
-                    result = self.remesh().data
-                finally:
-                    job.cleanup = cleanup
+                result = self.remesh().data
                 layer = result.uv_layers.active
                 wrong = []
                 for polygon in result.polygons:
@@ -251,11 +244,6 @@ class RemeshTest(unittest.TestCase):
                                 f"side {side} fit {polygon.normal.dot(normals[side]):.2f} "
                                 f"uv ({u:.3f}, {v:.3f}) box {boxes[side]} "
                                 f"at {tuple(round(c, 3) for c in point)}")
-                if wrong:  # enough to replay the failure on another machine
-                    found = json.loads(
-                        (pathlib.Path(kept[0]) / "result.json").read_text())
-                    raw = pathlib.Path(found["output"]).read_bytes()
-                    print("\nRAWQUADS", base64.b64encode(zlib.compress(raw)).decode())
                 self.assertEqual(len(wrong), 0, "\n".join(wrong[:8]))
 
     def test_posed_rig_is_remeshed_at_rest(self):
@@ -308,7 +296,6 @@ class RemeshTest(unittest.TestCase):
             setattr(self.settings, name, value)
         result = self.remesh()
         self.assertTrue(original.hide_get())
-        from mathutils import Vector
         samples = [Vector(a).lerp(Vector(b), t / 8).normalized()
                    for a, b in zip(points, points[1:]) for t in range(9)]
         return result, distance_to_edges(result, samples)
@@ -463,6 +450,32 @@ class RemeshTest(unittest.TestCase):
         grid.normal_update()
         self.assertTrue(all(f.normal.z > 0.99 for f in grid.faces))
         grid.free()
+
+    def test_folds_are_repaired_when_the_mesh_is_off_centre(self):
+        # As with symmetry: the input's working copy is not where the object is.
+        grid = bmesh.new()
+        bmesh.ops.create_grid(grid, x_segments=6, y_segments=6, size=1.0)
+        source = bquad_remesher.mesh_io.Source()
+        source.tree = BVHTree.FromBMesh(grid)
+        source.creases = KDTree(0)
+        source.creases.balance()
+        source.center = Vector((3.0, 0.0, 0.0))
+        source.materials, source.smooth = [0] * len(grid.faces), [False] * len(grid.faces)
+        grid.verts.ensure_lookup_table()
+        grid.verts.index_update()
+        inner = next(v for v in grid.verts
+                     if not v.is_boundary and v.co.length < 0.3)
+        inner.co.x += 0.8
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "quads.obj"
+            path.write_text(
+                "".join(f"v {v.co.x} {v.co.y} {v.co.z}\n" for v in grid.verts)
+                + "".join("f " + " ".join(str(v.index + 1) for v in f.verts) + "\n"
+                          for f in grid.faces))
+            mesh = bquad_remesher.mesh_io.build_mesh(str(path), source, "fixed")
+        grid.free()
+        self.assertEqual(source.folded, 0)
+        self.assertTrue(all(p.normal.z > 0.99 for p in mesh.polygons))
 
     def test_presets(self):
         bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32)
