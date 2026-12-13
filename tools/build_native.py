@@ -2,13 +2,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Build the two QuadWild libraries from the source in native/quadwild.
 
-Needs git, CMake and a C++20 compiler (Visual Studio with the Clang toolset on
+Needs git, CMake 3 (one dependency does not configure with CMake 4) and a C++20
+compiler (Visual Studio with the Clang toolset on
 Windows, Ninja elsewhere). The dependencies listed in native/dependencies.txt
 are downloaded first, each at its pinned commit.
 
 The libraries are written to native/built/<platform>/ and copied into the
 add-on's engine folder.
 """
+import os
 import pathlib
 import platform
 import shutil
@@ -60,6 +62,12 @@ def fetch_dependencies():
 def main():
     name, pattern, options = SYSTEMS[platform.system()]
     fetch_dependencies()
+    if name != "linux-x64":
+        # Newer Clang rejects an old template spelling in vcglib by default.
+        # CMake adds CXXFLAGS to its own defaults on the first configure.
+        os.environ["CXXFLAGS"] = (
+            os.environ.get("CXXFLAGS", "")
+            + " -Wno-missing-template-arg-list-after-template-kw").strip()
     run("cmake", "-S", SOURCE, "-B", BUILD, *options,
         "-DCMAKE_BUILD_TYPE=Release",
         "-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON",

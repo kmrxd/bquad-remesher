@@ -44,6 +44,12 @@ jobs:
           else
             brew install ninja
           fi
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Use CMake 3
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: python -m pip install "cmake<4"
       - name: Build
         if: steps.cache.outputs.cache-hit != 'true'
         run: python tools/build_native.py
