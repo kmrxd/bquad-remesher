@@ -22,7 +22,7 @@ All four projects are GPL; see `THIRD_PARTY.md`.
    (Apple Silicon).
 2. In Blender, drag the zip into the window, or use
    *Preferences > Get Extensions > (menu) > Install from Disk*.
-3. In the 3D Viewport press `N` and open the **BQuad** tab.
+3. In the 3D Viewport press `N` and open the **BQuad Remesher** tab.
 
 ## Use
 Select a mesh in Object Mode and press **Remesh**. The result is a new object;

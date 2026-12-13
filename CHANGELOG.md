@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.0.14
+- The sidebar tab is now named "BQuad Remesher"
+
 ## 0.0.13
 - Fix: the fold repair added in 0.0.12 looked in the wrong place when symmetry
   was on, so it did nothing there
