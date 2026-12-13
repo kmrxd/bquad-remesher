@@ -5,12 +5,15 @@ Run either way, after tools/fetch_libs.py:
     python tests/test_blender.py                      (with the bpy module)
     blender --background --python tests/test_blender.py
 """
+import base64
 import itertools
+import json
 import math
 import pathlib
 import sys
 import time
 import unittest
+import zlib
 
 import bpy  # must come before bmesh when using the bpy module
 import bmesh
@@ -226,7 +229,13 @@ class RemeshTest(unittest.TestCase):
                 boxes = [(min(u.x for u in q), max(u.x for u in q),
                           min(u.y for u in q), max(u.y for u in q)) for q in islands]
                 normals = [p.normal.copy() for p in source.polygons]
-                result = self.remesh().data
+                job = bquad_remesher.process.Job
+                cleanup, kept = job.cleanup, []
+                job.cleanup = lambda done: kept.append(done.workdir)
+                try:
+                    result = self.remesh().data
+                finally:
+                    job.cleanup = cleanup
                 layer = result.uv_layers.active
                 wrong = []
                 for polygon in result.polygons:
@@ -242,6 +251,11 @@ class RemeshTest(unittest.TestCase):
                                 f"side {side} fit {polygon.normal.dot(normals[side]):.2f} "
                                 f"uv ({u:.3f}, {v:.3f}) box {boxes[side]} "
                                 f"at {tuple(round(c, 3) for c in point)}")
+                if wrong:  # enough to replay the failure on another machine
+                    found = json.loads(
+                        (pathlib.Path(kept[0]) / "result.json").read_text())
+                    raw = pathlib.Path(found["output"]).read_bytes()
+                    print("\nRAWQUADS", base64.b64encode(zlib.compress(raw)).decode())
                 self.assertEqual(len(wrong), 0, "\n".join(wrong[:8]))
 
     def test_posed_rig_is_remeshed_at_rest(self):
