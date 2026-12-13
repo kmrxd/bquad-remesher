@@ -3,6 +3,7 @@
 ## 0.0.11
 - Density painting: paint where quads should be smaller or larger
 - Adaptive Size: smaller quads where the surface curves
+- README credits QRemeshify and the QuadWild projects
 - Automatic tests on Linux, Windows and macOS
 
 ## 0.0.10

@@ -226,14 +226,21 @@ class RemeshTest(unittest.TestCase):
                 normals = [p.normal.copy() for p in source.polygons]
                 result = self.remesh().data
                 layer = result.uv_layers.active
+                wrong = []
                 for polygon in result.polygons:
                     # The cube side this quad lies on must supply its UVs.
                     side = max(range(6), key=lambda i: polygon.normal.dot(normals[i]))
                     low_x, high_x, low_y, high_y = boxes[side]
                     for i in polygon.loop_indices:
                         u, v = layer.uv[i].vector
-                        self.assertTrue(low_x - 0.02 <= u <= high_x + 0.02)
-                        self.assertTrue(low_y - 0.02 <= v <= high_y + 0.02)
+                        if not (low_x - 0.02 <= u <= high_x + 0.02
+                                and low_y - 0.02 <= v <= high_y + 0.02):
+                            point = result.vertices[result.loops[i].vertex_index].co
+                            wrong.append(
+                                f"side {side} fit {polygon.normal.dot(normals[side]):.2f} "
+                                f"uv ({u:.3f}, {v:.3f}) box {boxes[side]} "
+                                f"at {tuple(round(c, 3) for c in point)}")
+                self.assertEqual(len(wrong), 0, "\n".join(wrong[:8]))
 
     def test_posed_rig_is_remeshed_at_rest(self):
         bpy.ops.object.armature_add()
@@ -251,9 +258,9 @@ class RemeshTest(unittest.TestCase):
 
         self.assertTrue(original.modifiers["Armature"].show_viewport)
         self.assertEqual(result.modifiers["Armature"].object, rig)
-        rest = sum((v.co for v in result.data.vertices),
-                   result.data.vertices[0].co * 0) / len(result.data.vertices)
-        self.assertLess(rest.length, 0.1)  # mesh data is unposed
+        for axis in range(3):  # mesh data is unposed: centred on the origin
+            values = [v.co[axis] for v in result.data.vertices]
+            self.assertAlmostEqual(min(values) + max(values), 0.0, delta=0.1)
         posed = result.evaluated_get(bpy.context.evaluated_depsgraph_get())
         xs = [v.co.x for v in posed.data.vertices]
         self.assertGreater(min(xs), 2.0)  # and the rig still moves it
