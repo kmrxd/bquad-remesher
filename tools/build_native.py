@@ -48,8 +48,12 @@ def fetch_dependencies():
         git = ["git", "-C", str(target), "-c", "core.longpaths=true"]
         # These are ordinary (SHA-1) repositories, whatever this one uses.
         run(*git, "init", "-q", "--object-format=sha1")
-        run(*git, "fetch", "-q", "--depth", "1", url, commit)
+        # The remote matters for submodules with relative addresses.
+        run(*git, "remote", "add", "origin", url)
+        run(*git, "fetch", "-q", "--depth", "1", "origin", commit)
         run(*git, "checkout", "-q", "FETCH_HEAD")
+        if (target / ".gitmodules").exists():
+            run(*git, "submodule", "update", "-q", "--init", "--recursive")
         stamp.write_text(commit)
 
 
