@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.7
+- Keep UVs, color attributes, vertex weights with armatures, and shape keys
+- Posed, rigged meshes are remeshed in their rest pose
+
 ## 0.0.6
 - Fix: material borders, face set borders and seams on smooth surfaces were
   not followed. QuadWild's preprocessing dropped them, and with Detect Edges off

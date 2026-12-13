@@ -4,7 +4,7 @@ import time
 
 import bpy
 
-from . import mesh_io, process
+from . import mesh_io, process, rest, transfer
 
 
 class BQUAD_OT_remesh(bpy.types.Operator):
@@ -31,8 +31,9 @@ class BQUAD_OT_remesh(bpy.types.Operator):
         obj = context.active_object
         workdir = process.make_workdir()
         try:
-            self._source = mesh_io.prepare(
-                obj, context.evaluated_depsgraph_get(), settings, workdir)
+            with rest.rest_pose(context, obj, settings.keep_weights,
+                                settings.keep_shape_keys) as depsgraph:
+                self._source = mesh_io.prepare(obj, depsgraph, settings, workdir)
             self._job = process.Job(
                 workdir, settings,
                 max(settings.target_faces >> len(self._source.axes), 1),
@@ -56,7 +57,7 @@ class BQUAD_OT_remesh(bpy.types.Operator):
         except (RuntimeError, OSError) as error:
             self.report({"ERROR"}, str(error))
             return {"CANCELLED"}
-        _add_object(context, original, mesh)
+        _add_object(context, original, mesh, self._source)
         self._job.cleanup()
 
         count = len(mesh.polygons)
@@ -124,7 +125,7 @@ class BQUAD_OT_remesh(bpy.types.Operator):
         type(self)._running = False
 
 
-def _add_object(context, original, mesh):
+def _add_object(context, original, mesh, source):
     """Add the result next to the original and make it the selection."""
     for material in original.data.materials:
         mesh.materials.append(material)
@@ -136,6 +137,9 @@ def _add_object(context, original, mesh):
     result.parent_bone = original.parent_bone
     result.matrix_parent_inverse = original.matrix_parent_inverse.copy()
     result.matrix_world = original.matrix_world.copy()
+    transfer.apply(source.data, result, source.object_scale)
+    if source.keep_weights:
+        rest.copy_armatures(original, result)
 
     for other in context.selected_objects:
         other.select_set(False)

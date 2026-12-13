@@ -15,6 +15,19 @@ class BQUAD_Settings(PropertyGroup):
     target_faces: IntProperty(
         name="Quad Count", default=5000, min=100, soft_max=100000, max=1000000,
         description="Approximate number of quads in the result")
+    keep_uvs: BoolProperty(
+        name="UVs", default=False,
+        description="Copy UVs to the result and make the quads follow UV island "
+                    "borders. Borders raise the lowest possible quad count")
+    keep_colors: BoolProperty(
+        name="Colors", default=True, description="Copy color attributes")
+    keep_weights: BoolProperty(
+        name="Weights", default=True,
+        description="Copy vertex groups and armature modifiers. "
+                    "A posed mesh is remeshed in its rest pose")
+    keep_shape_keys: BoolProperty(
+        name="Shape Keys", default=True,
+        description="Copy shape keys. The basis shape is what gets remeshed")
     use_sharp: BoolProperty(
         name="Detect Edges", default=True,
         description="Follow sharp edges, seams and hard angles. "

@@ -170,6 +170,92 @@ class RemeshTest(unittest.TestCase):
         s = stats(self.remesh())
         self.assertEqual((s["sides"], s["nonmanifold"]), ({4}, 0))
 
+    def test_weights_colors_and_shape_keys(self):
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
+        original = bpy.context.active_object
+        original.scale = (1, 1, 2)
+        verts = original.data.vertices
+        group = original.vertex_groups.new(name="height")
+        for v in verts:
+            group.add([v.index], (v.co.z + 1) / 2, "REPLACE")
+        paint = original.data.color_attributes.new("paint", "FLOAT_COLOR", "POINT")
+        for v in verts:
+            paint.data[v.index].color = ((v.co.x + 1) / 2, 0, 0, 1)
+        original.shape_key_add(name="Basis")
+        wide = original.shape_key_add(name="wide")
+        for v in verts:
+            wide.data[v.index].co = (v.co.x * 1.5, v.co.y, v.co.z)
+        wide.value = 0.7
+        original.active_shape_key_index = 1
+        self.settings.target_faces = 1500
+
+        result = self.remesh()
+
+        self.assertEqual(original.active_shape_key_index, 1)
+        self.assertFalse(original.show_only_shape_key)
+        index = result.vertex_groups["height"].index
+        colors = result.data.color_attributes["paint"].data
+        keys = result.data.shape_keys.key_blocks
+        self.assertAlmostEqual(keys["wide"].value, 0.7, places=5)
+        for v in result.data.vertices:
+            weight = next((g.weight for g in v.groups if g.group == index), 0.0)
+            basis = keys["Basis"].data[v.index].co
+            self.assertAlmostEqual(basis.length, 1.0, delta=0.03)  # not the mix
+            self.assertAlmostEqual(weight, (basis.z + 1) / 2, delta=0.03)
+            self.assertAlmostEqual(colors[v.index].color[0], (basis.x + 1) / 2,
+                                   delta=0.03)
+            self.assertAlmostEqual(keys["wide"].data[v.index].co.x,
+                                   basis.x * 1.5, delta=0.03)
+
+    def test_uvs_follow_their_islands(self):
+        for symmetric in (False, True):
+            with self.subTest(symmetric=symmetric):
+                self.setUp()
+                bpy.ops.mesh.primitive_cube_add()
+                original = bpy.context.active_object
+                self.settings.keep_uvs = True
+                self.settings.symmetry_x = symmetric
+                self.settings.target_faces = 600
+                source = original.data
+                islands = [[source.uv_layers.active.uv[i].vector for i in p.loop_indices]
+                           for p in source.polygons]
+                boxes = [(min(u.x for u in q), max(u.x for u in q),
+                          min(u.y for u in q), max(u.y for u in q)) for q in islands]
+                normals = [p.normal.copy() for p in source.polygons]
+                result = self.remesh().data
+                layer = result.uv_layers.active
+                for polygon in result.polygons:
+                    # The cube side this quad lies on must supply its UVs.
+                    side = max(range(6), key=lambda i: polygon.normal.dot(normals[i]))
+                    low_x, high_x, low_y, high_y = boxes[side]
+                    for i in polygon.loop_indices:
+                        u, v = layer.uv[i].vector
+                        self.assertTrue(low_x - 0.02 <= u <= high_x + 0.02)
+                        self.assertTrue(low_y - 0.02 <= v <= high_y + 0.02)
+
+    def test_posed_rig_is_remeshed_at_rest(self):
+        bpy.ops.object.armature_add()
+        rig = bpy.context.active_object
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
+        original = bpy.context.active_object
+        group = original.vertex_groups.new(name="Bone")
+        group.add([v.index for v in original.data.vertices], 1.0, "REPLACE")
+        modifier = original.modifiers.new("Armature", "ARMATURE")
+        modifier.object = rig
+        rig.pose.bones["Bone"].location = (5, 0, 0)
+        self.settings.target_faces = 1000
+
+        result = self.remesh()
+
+        self.assertTrue(original.modifiers["Armature"].show_viewport)
+        self.assertEqual(result.modifiers["Armature"].object, rig)
+        rest = sum((v.co for v in result.data.vertices),
+                   result.data.vertices[0].co * 0) / len(result.data.vertices)
+        self.assertLess(rest.length, 0.1)  # mesh data is unposed
+        posed = result.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        xs = [v.co.x for v in posed.data.vertices]
+        self.assertGreater(min(xs), 2.0)  # and the rig still moves it
+
     def test_presets(self):
         bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32)
         bpy.ops.bquad.set_target(ratio=1.0)

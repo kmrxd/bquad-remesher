@@ -7,7 +7,7 @@ import bpy
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
-from . import retri
+from . import retri, transfer
 
 # QuadWild misbehaves on very small or very large coordinates, so every mesh is
 # scaled to this size on the way in and scaled back on the way out.
@@ -33,6 +33,8 @@ class Source:
         self.face_sets = None
         self.smooth = []
         self.preprocess = True  # let QuadWild retriangulate
+        self.data = None  # UVs, weights and so on, see transfer.py
+        self.keep_weights = True
 
 
 def prepare(obj, depsgraph, settings, workdir):
@@ -44,12 +46,16 @@ def prepare(obj, depsgraph, settings, workdir):
     try:
         bm.from_mesh(mesh)
         _clean(bm)
+        if settings.keep_uvs:
+            transfer.mark_uv_borders(bm)
 
         # Work in the object's own axes, with its scale applied for proportions.
         scale = Vector([abs(v) for v in obj.matrix_world.to_scale()])
         if min(scale) <= 0.0:
             raise MeshError("The object has a zero scale")
         source.object_scale = scale
+        source.data = transfer.capture(obj, mesh, scale, settings)
+        source.keep_weights = settings.keep_weights
         bmesh.ops.transform(bm, matrix=Matrix.Diagonal(scale).to_4x4(), verts=bm.verts)
 
         source.axes = tuple(i for i, on in enumerate(
@@ -146,6 +152,9 @@ def _mark_features(bm, settings):
             edge.tag = True  # open border
             continue
         if settings.keep_groups and _group_border(bm, *faces):
+            edge.tag = True
+            continue
+        if settings.keep_uvs and edge.seam:
             edge.tag = True
             continue
         edge.tag = settings.use_sharp and (

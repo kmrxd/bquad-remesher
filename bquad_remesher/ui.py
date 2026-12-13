@@ -27,6 +27,9 @@ class BQUAD_PT_main(bpy.types.Panel):
         for name in ("symmetry_x", "symmetry_y", "symmetry_z"):
             axes.prop(settings, name, toggle=True)
         layout.prop(settings, "keep_groups")
+        keep = layout.column(heading="Keep")
+        for name in ("keep_uvs", "keep_colors", "keep_weights", "keep_shape_keys"):
+            keep.prop(settings, name)
         layout.prop(settings, "use_sharp")
         sub = layout.column()
         sub.active = settings.use_sharp

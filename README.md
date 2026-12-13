@@ -19,6 +19,8 @@ the original is hidden, not deleted. `Esc` cancels.
 | Quad Count | Approximate target. Half / Same / Double set it from the active mesh |
 | Symmetry | Remeshes one side of the local axis and mirrors it |
 | Keep Groups | Follows material and face set borders |
+| Keep UVs | Copies UVs and follows UV island borders (off by default) |
+| Keep Colors, Weights, Shape Keys | Copies them; a rigged mesh is remeshed at rest |
 | Detect Edges, Angle | Follows sharp edges, seams and hard angles |
 | Preprocess | Lets QuadWild retriangulate first |
 | Smooth Result | Relaxes the quads |
@@ -28,8 +30,10 @@ the original is hidden, not deleted. `Esc` cancels.
 - The quad count is approximate. Sharp edges set a floor: a detailed model may
   not go as low as requested with Detect Edges on.
 - Symmetry keeps the **positive** side of each axis.
-- UVs, vertex groups, shape keys and vertex colours are not transferred yet.
-- No guide curves or density painting yet.
+- Transferred data is sampled from the nearest point on the original, so fine
+  detail in it is only as sharp as the new quads. Shape key drivers and custom
+  attributes are not copied.
+- No density painting yet.
 - A torus with all three symmetry axes can leave a few non-manifold edges.
 
 ## Develop
