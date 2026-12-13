@@ -26,7 +26,13 @@ jobs:
           - {blender: "5.0.1", python: "3.11"}
           - {blender: "5.3.1", python: "3.13"}
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout cannot fetch from a SHA-256 repository.
+      - name: Check out the code
+        shell: bash
+        run: |
+          git init -q --object-format=sha256 .
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
