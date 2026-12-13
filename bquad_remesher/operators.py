@@ -4,7 +4,7 @@ import time
 
 import bpy
 
-from . import mesh_io, process, rest, transfer
+from . import guides, mesh_io, process, rest, transfer
 
 
 class BQUAD_OT_remesh(bpy.types.Operator):
@@ -33,7 +33,9 @@ class BQUAD_OT_remesh(bpy.types.Operator):
         try:
             with rest.rest_pose(context, obj, settings.keep_weights,
                                 settings.keep_shape_keys) as depsgraph:
-                self._source = mesh_io.prepare(obj, depsgraph, settings, workdir)
+                strokes = guides.read(context.scene, obj, depsgraph)
+                self._source = mesh_io.prepare(
+                    obj, depsgraph, settings, workdir, strokes)
             self._job = process.Job(
                 workdir, settings,
                 max(settings.target_faces >> len(self._source.axes), 1),
@@ -42,6 +44,9 @@ class BQUAD_OT_remesh(bpy.types.Operator):
             shutil.rmtree(workdir, ignore_errors=True)
             self.report({"ERROR"}, str(error))
             return False
+        found, used = self._source.strokes
+        if found and not used:
+            self.report({"WARNING"}, "No guide stroke lies on this mesh")
         self._object_name = obj.name
         self._target = settings.target_faces
         return True

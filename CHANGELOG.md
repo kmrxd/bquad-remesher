@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.0.8
+- Guide strokes: draw curves on the mesh and the quad edges follow them
+
 ## 0.0.7
 - Keep UVs, color attributes, vertex weights with armatures, and shape keys
 - Posed, rigged meshes are remeshed in their rest pose

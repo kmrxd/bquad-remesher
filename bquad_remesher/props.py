@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import math
 
-from bpy.props import BoolProperty, FloatProperty, IntProperty
-from bpy.types import PropertyGroup
+from bpy.props import BoolProperty, FloatProperty, IntProperty, PointerProperty
+from bpy.types import Collection, PropertyGroup
 
 
 class BQUAD_Settings(PropertyGroup):
@@ -28,6 +28,12 @@ class BQUAD_Settings(PropertyGroup):
     keep_shape_keys: BoolProperty(
         name="Shape Keys", default=True,
         description="Copy shape keys. The basis shape is what gets remeshed")
+    use_guides: BoolProperty(
+        name="Use Guides", default=True,
+        description="Make quad edges follow the curves in the guide collection")
+    guides: PointerProperty(
+        name="Guides", type=Collection,
+        description="Curves in this collection are used as guide strokes")
     use_sharp: BoolProperty(
         name="Detect Edges", default=True,
         description="Follow sharp edges, seams and hard angles. "

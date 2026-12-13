@@ -2,9 +2,10 @@
 """BQuad Remesher: quad remeshing for Blender, powered by QuadWild."""
 import bpy
 
-from . import operators, props, ui
+from . import guides, operators, props, ui
 
-classes = (props.BQUAD_Settings, *operators.classes, *ui.classes)
+classes = (props.BQUAD_Settings, *operators.classes,
+           *guides.classes, *ui.classes)
 
 
 def register():

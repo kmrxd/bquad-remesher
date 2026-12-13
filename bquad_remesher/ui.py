@@ -13,6 +13,12 @@ class BQUAD_PT_main(bpy.types.Panel):
         layout = self.layout
         settings = context.scene.bquad
 
+        active = context.active_object
+        if context.mode == "EDIT_CURVE" and active and "bquad_target" in active:
+            layout.label(text="Draw on the mesh, then:")
+            layout.operator("bquad.finish_guide", icon="CHECKMARK")
+            return
+
         row = layout.row()
         row.scale_y = 1.6
         row.operator("bquad.remesh", text="Remesh", icon="MOD_REMESH")
@@ -27,6 +33,12 @@ class BQUAD_PT_main(bpy.types.Panel):
         for name in ("symmetry_x", "symmetry_y", "symmetry_z"):
             axes.prop(settings, name, toggle=True)
         layout.prop(settings, "keep_groups")
+        box = layout.box()
+        row = box.row(align=True)
+        row.operator("bquad.draw_guide", icon="GREASEPENCIL")
+        row.operator("bquad.clear_guides", text="", icon="TRASH")
+        box.prop(settings, "use_guides")
+        box.prop(settings, "guides")
         keep = layout.column(heading="Keep")
         for name in ("keep_uvs", "keep_colors", "keep_weights", "keep_shape_keys"):
             keep.prop(settings, name)

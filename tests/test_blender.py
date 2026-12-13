@@ -6,6 +6,7 @@ Run either way, after tools/fetch_libs.py:
     blender --background --python tests/test_blender.py
 """
 import itertools
+import math
 import pathlib
 import sys
 import unittest
@@ -255,6 +256,81 @@ class RemeshTest(unittest.TestCase):
         posed = result.evaluated_get(bpy.context.evaluated_depsgraph_get())
         xs = [v.co.x for v in posed.data.vertices]
         self.assertGreater(min(xs), 2.0)  # and the rig still moves it
+
+    def add_guide(self, points, cyclic=False):
+        curve = bpy.data.curves.new("guide", "CURVE")
+        curve.dimensions = "3D"
+        spline = curve.splines.new("POLY")
+        spline.points.add(len(points) - 1)
+        for point, co in zip(spline.points, points):
+            point.co = (*co, 1.0)
+        spline.use_cyclic_u = cyclic
+        collection = self.settings.guides
+        if collection is None:
+            collection = self.settings.guides = bpy.data.collections.new("g")
+            bpy.context.scene.collection.children.link(collection)
+        collection.objects.link(bpy.data.objects.new("guide", curve))
+        bpy.context.view_layer.update()
+
+    def guided_sphere(self, points, cyclic=False, use=True, **settings):
+        """Remesh a sphere; return the result and its distance to the stroke."""
+        self.setUp()
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
+        original = bpy.context.active_object
+        self.add_guide(points, cyclic)
+        self.settings.use_guides = use
+        self.settings.target_faces = 1500
+        for name, value in settings.items():
+            setattr(self.settings, name, value)
+        result = self.remesh()
+        self.assertTrue(original.hide_get())
+        from mathutils import Vector
+        samples = [Vector(a).lerp(Vector(b), t / 8).normalized()
+                   for a, b in zip(points, points[1:]) for t in range(9)]
+        return result, distance_to_edges(result, samples)
+
+    def test_closed_guide_is_followed(self):
+        ring = [(math.cos(a) * 0.8, math.sin(a) * 0.8,
+                 0.6 + 0.25 * math.cos(a))
+                for a in (i * math.tau / 48 for i in range(48))]
+        ring = [tuple(c / math.hypot(*p) for c in p) for p in ring]
+        points = ring + ring[:1]
+        _, (without, _) = self.guided_sphere(points, cyclic=False, use=False)
+        result, (mean, worst) = self.guided_sphere(points)
+        print(f"\n  closed guide: {without:.4f} unguided, {mean:.4f} guided, "
+              f"worst {worst:.4f}")
+        self.assertLess(mean, without / 3)
+        self.assert_clean(result, 4.17)
+
+    def test_open_guide_is_followed(self):
+        points = [(math.sin(a), -math.cos(a) * math.cos(0.5 * a),
+                   math.cos(a) * math.sin(0.5 * a))
+                  for a in (-1.0 + i * 0.1 for i in range(21))]
+        _, (without, _) = self.guided_sphere(points, use=False)
+        result, (mean, worst) = self.guided_sphere(points)
+        print(f"\n  open guide: {without:.4f} unguided, {mean:.4f} guided, "
+              f"worst {worst:.4f}")
+        self.assertLess(mean, without / 3)
+        self.assert_clean(result, 4.17)
+
+    def test_guide_on_mirrored_side_and_far_away(self):
+        points = [(-math.cos(a), math.sin(a), 0.3) for a in
+                  (-0.6 + i * 0.1 for i in range(13))]
+        points = [tuple(c / math.hypot(*p) for c in p) for p in points]
+        result, (mean, _) = self.guided_sphere(points, symmetry_x=True)
+        self.assertLess(mean, 0.01)  # drawn on -X, applied through the mirror
+        self.assert_clean(result, 4.17)
+        result, _ = self.guided_sphere([(5, 5, 5), (6, 5, 5)])
+        self.assert_clean(result, 4.17)
+
+    def test_draw_and_finish_guide_operators(self):
+        bpy.ops.mesh.primitive_cube_add()
+        cube = bpy.context.active_object
+        self.assertEqual(bpy.ops.bquad.draw_guide(), {"FINISHED"})
+        self.assertEqual(bpy.context.mode, "EDIT_CURVE")
+        self.assertEqual(bpy.ops.bquad.finish_guide(), {"FINISHED"})
+        self.assertEqual(bpy.context.active_object, cube)
+        self.assertEqual(len(self.settings.guides.objects), 0)  # empty: removed
 
     def test_presets(self):
         bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32)

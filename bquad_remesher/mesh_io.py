@@ -7,7 +7,7 @@ import bpy
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
-from . import retri, transfer
+from . import guides, retri, transfer
 
 # QuadWild misbehaves on very small or very large coordinates, so every mesh is
 # scaled to this size on the way in and scaled back on the way out.
@@ -35,9 +35,10 @@ class Source:
         self.preprocess = True  # let QuadWild retriangulate
         self.data = None  # UVs, weights and so on, see transfer.py
         self.keep_weights = True
+        self.strokes = (0, 0)  # guide strokes found, used
 
 
-def prepare(obj, depsgraph, settings, workdir):
+def prepare(obj, depsgraph, settings, workdir, strokes=()):
     """Write mesh.obj and mesh.sharp for obj into workdir."""
     source = Source()
     evaluated = obj.evaluated_get(depsgraph)
@@ -75,7 +76,7 @@ def prepare(obj, depsgraph, settings, workdir):
 
         bm.normal_update()
         _mark_features(bm, settings)
-        flat_lines = _has_flat_features(bm, settings)
+        flat_lines = bool(strokes) or _has_flat_features(bm, settings)
         _triangulate(bm)
         bm.normal_update()
         source.preprocess = settings.preprocess and not flat_lines
@@ -93,6 +94,11 @@ def prepare(obj, depsgraph, settings, workdir):
         if settings.preprocess and flat_lines:
             quads = settings.target_faces >> len(source.axes)
             retri.retriangulate(bm, feature, quads)
+        lines = _to_working(strokes, source)
+        source.strokes = (len(lines), guides.insert(bm, feature, lines))
+        bm.verts.index_update()
+        bm.edges.index_update()
+        bm.faces.index_update()
         bm.verts.index_update()
         bm.edges.index_update()
         bm.faces.index_update()
@@ -171,6 +177,20 @@ def _has_flat_features(bm, settings):
         and (not settings.use_sharp
              or edge.calc_face_angle(0.0) <= settings.sharp_angle)
         for edge in bm.edges)
+
+
+def _to_working(strokes, source):
+    """Move guide points from object coordinates into the prepared mesh's."""
+    lines = []
+    for line in strokes:
+        points = []
+        for point in line:
+            point = Vector(a * b for a, b in zip(point, source.object_scale))
+            for axis in source.axes:  # a stroke on either side counts
+                point[axis] = abs(point[axis])
+            points.append((point - source.center) * source.factor)
+        lines.append(points)
+    return lines
 
 
 def _triangulate(bm):

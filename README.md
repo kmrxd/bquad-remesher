@@ -19,6 +19,8 @@ the original is hidden, not deleted. `Esc` cancels.
 | Quad Count | Approximate target. Half / Same / Double set it from the active mesh |
 | Symmetry | Remeshes one side of the local axis and mirrors it |
 | Keep Groups | Follows material and face set borders |
+| Draw Guide | Draw strokes on the mesh, press Done Drawing, then Remesh |
+| Use Guides, Guides | Switch strokes off, or pick another collection of curves |
 | Keep UVs | Copies UVs and follows UV island borders (off by default) |
 | Keep Colors, Weights, Shape Keys | Copies them; a rigged mesh is remeshed at rest |
 | Detect Edges, Angle | Follows sharp edges, seams and hard angles |
@@ -33,6 +35,10 @@ the original is hidden, not deleted. `Esc` cancels.
 - Transferred data is sampled from the nearest point on the original, so fine
   detail in it is only as sharp as the new quads. Shape key drivers and custom
   attributes are not copied.
+- Guides are followed as edge lines, not as soft direction hints. Keep strokes
+  simple and apart; crossing or very close strokes may give uneven quads.
+- With guides, group borders or seams on smooth surfaces, the mesh is prepared
+  inside Blender, which is slower and can pause the interface on dense meshes.
 - No density painting yet.
 - A torus with all three symmetry axes can leave a few non-manifold edges.
 
