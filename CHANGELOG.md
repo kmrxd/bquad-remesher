@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.16
+- Fix: the seam problem listed under 0.0.15 still happened on Windows and
+  macOS. Seams are now joined point by point, never by distance
+
 ## 0.0.15
 - Radial symmetry: repeat one segment around X, Y or Z
 - Fix: seams could be broken where two mirror planes meet (seen on a cylinder

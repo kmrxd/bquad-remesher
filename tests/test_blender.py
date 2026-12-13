@@ -530,6 +530,25 @@ class RemeshTest(unittest.TestCase):
         self.settings.target_faces = 3000
         self.assert_clean(self.remesh(), 6.28)
 
+    def test_seams_stay_watertight_when_quadwild_crumples(self):
+        # Without splitting the slivers QuadWild crumples where seams meet,
+        # stacking points on each other. The seams must still be sound.
+        mesh_io = bquad_remesher.mesh_io
+        limit = mesh_io.SEAM_EDGE
+        mesh_io.SEAM_EDGE = 1e9
+        try:
+            for settings in ({"radial_count": 2},
+                             {"symmetry_x": True, "symmetry_y": True}):
+                with self.subTest(**settings):
+                    self.setUp()
+                    bpy.ops.mesh.primitive_cylinder_add(vertices=120)
+                    for name, value in settings.items():
+                        setattr(self.settings, name, value)
+                    self.settings.target_faces = 3000
+                    self.assert_clean(self.remesh(), 6.28)
+        finally:
+            mesh_io.SEAM_EDGE = limit
+
     def test_panel_draws(self):
         """Every property and operator the panel names must exist."""
         settings = self.settings

@@ -11,6 +11,8 @@ import bmesh
 from mathutils import Matrix, Vector
 
 AXES = "XYZ"
+# Per point bit mask of the cut planes it lies on, kept while unfolding.
+SEAM = "bquad_seam"
 
 
 def _unit(index):
@@ -85,12 +87,17 @@ class Symmetry:
         """Build the whole mesh from the remeshed piece."""
         if not self.normals:
             return
+        bm.verts.layers.int.new(SEAM)
         self._snap(bm, closed)
         if self.radial > 1:
-            _reflect(bm, self.fold)
-            self._rotate_copies(bm)
-        for axis in self.mirrors:
-            _reflect(bm, _unit(axis))
+            # self.normals ends with the segment's start and fold planes.
+            start, fold = len(self.normals) - 2, len(self.normals) - 1
+            sides = _seam(bm, start)
+            images = dict(_reflect(bm, self.fold, fold))
+            self._rotate_copies(bm, [(v, images[v]) for v in sides])
+        for index, axis in enumerate(self.mirrors):
+            _reflect(bm, _unit(axis), index)
+        bm.verts.layers.int.remove(bm.verts.layers.int[SEAM])
 
     def _snap(self, bm, closed):
         """Put the cut borders exactly on their planes.
@@ -118,7 +125,32 @@ class Symmetry:
             if abs(middle.dot(self.normals[best])) <= reach:
                 for vert in edge.verts:
                     planes.setdefault(vert, set()).add(best)
+        # One point per corner. An edge between two points that would both
+        # land on the same corner gets no length, and every copy of the piece
+        # would share it: keep the nearer point there, leave the other on the
+        # plane of its other edge.
+        for edge in border:
+            first, second = edge.verts
+            shared = planes.get(first, set())
+            if len(shared) < 2 or planes.get(second) != shared:
+                continue
+            # Only a point with two border edges can be moved off: a point
+            # where several parts of the border touch has to stay the corner.
+            plain = [v for v in (first, second)
+                     if sum(e.is_boundary for e in v.link_edges) == 2]
+            if not plain:
+                continue
+            far = max(plain, key=lambda v: sum(
+                abs(v.co.dot(self.normals[i])) for i in shared))
+            rest = next(e for e in far.link_edges
+                        if e.is_boundary and e is not edge)
+            keep = planes.get(rest.other_vert(far), set()) & shared
+            if keep:
+                planes[far] = {min(keep)}
+
+        layer = bm.verts.layers.int[SEAM]
         for vert, own in planes.items():
+            vert[layer] = sum(1 << index for index in own)
             # Remove the parts along an orthonormal basis of the normals, which
             # lands on the planes' intersection when there are several.
             basis = []
@@ -134,35 +166,68 @@ class Symmetry:
         # QuadWild can leave slivers along a curved border. Snapped, they lie
         # flat in the plane and would be doubled, so remove them.
         flat = [f for f in bm.faces
-                if any(all(abs(v.co.dot(n)) < 1e-6 for v in f.verts)
-                       for n in self.normals)]
+                if any(all(v[layer] & (1 << i) for v in f.verts)
+                       for i in range(len(self.normals)))]
         bmesh.ops.delete(bm, geom=flat, context="FACES")
 
-    def _rotate_copies(self, bm):
-        segment = bm.verts[:] + bm.edges[:] + bm.faces[:]
+    def _rotate_copies(self, bm, pairs):
+        """pairs: (point on the first side of the segment, its mirror image)."""
+        verts = bm.verts[:]
+        segment = verts + bm.edges[:] + bm.faces[:]
+        copies = [{v: v for v in verts}]
         for step in range(1, self.radial):
-            copy = bmesh.ops.duplicate(bm, geom=segment)
+            made = bmesh.ops.duplicate(bm, geom=segment)
             turn = Matrix.Rotation(2 * self.half_angle * step, 3, AXES[self.axis])
-            for item in copy["geom"]:
-                if isinstance(item, bmesh.types.BMVert):
-                    item.co = turn @ item.co
-        _weld(bm, [v for v in bm.verts if v.is_boundary])
+            mapping = {v: made["vert_map"][v] for v in verts}
+            for vert in mapping.values():
+                vert.co = turn @ vert.co
+            copies.append(mapping)
+        # Each segment's first side meets the previous segment's mirrored side.
+        _weld(bm, [(copies[k][first], copies[k - 1][second])
+                   for k in range(self.radial) for first, second in pairs])
 
 
-def _weld(bm, verts):
-    size = max((v.co.length for v in bm.verts), default=1.0)
-    bmesh.ops.remove_doubles(bm, verts=verts, dist=size * 1e-5)
+def _weld(bm, pairs):
+    """Join exactly the given pairs of points.
+
+    Welding by distance would also fuse different points that QuadWild happens
+    to leave on the same spot, which makes the mesh non-manifold.
+    """
+    parent = {}
+
+    def root(v):
+        while v in parent:
+            v = parent[v]
+        return v
+
+    for first, second in pairs:
+        a, b = root(first), root(second)
+        if a != b:
+            parent[a] = b
+    if parent:
+        bmesh.ops.weld_verts(bm, targetmap={v: root(v) for v in parent})
     bm.normal_update()
 
 
-def _reflect(bm, normal):
-    """Add the mirror image of the mesh and weld it along the plane."""
-    seam = [v for v in bm.verts if abs(v.co.dot(normal)) < 1e-6]
-    copy = bmesh.ops.duplicate(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:])
-    new_verts = [g for g in copy["geom"] if isinstance(g, bmesh.types.BMVert)]
-    new_faces = [g for g in copy["geom"] if isinstance(g, bmesh.types.BMFace)]
-    for vert in new_verts:
-        vert.co -= normal * (2 * vert.co.dot(normal))
-    bmesh.ops.reverse_faces(bm, faces=new_faces)
-    seam += [v for v in new_verts if abs(v.co.dot(normal)) < 1e-6]
-    _weld(bm, seam)
+def _seam(bm, index):
+    """Border points lying on cut plane `index`."""
+    layer = bm.verts.layers.int[SEAM]
+    return [v for v in bm.verts if v.is_boundary and v[layer] & (1 << index)]
+
+
+def _reflect(bm, normal, index):
+    """Add the mirror image and weld it along the plane.
+
+    Returns (original, image) for every point, keeping only those still alive.
+    """
+    verts = bm.verts[:]
+    seam = _seam(bm, index)
+    copy = bmesh.ops.duplicate(bm, geom=verts + bm.edges[:] + bm.faces[:])
+    images = {v: copy["vert_map"][v] for v in verts}
+    for image in images.values():
+        image.co -= normal * (2 * image.co.dot(normal))
+    bmesh.ops.reverse_faces(
+        bm, faces=[g for g in copy["geom"] if isinstance(g, bmesh.types.BMFace)])
+    _weld(bm, [(images[v], v) for v in seam])
+    on_seam = set(seam)
+    return [(v, v if v in on_seam else images[v]) for v in verts]

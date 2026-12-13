@@ -15,7 +15,7 @@ from .symmetry import Symmetry
 # scaled to this size on the way in and scaled back on the way out.
 WORK_SIZE = 2.0
 FACE_SET = ".sculpt_face_set"
-SEAM_EDGE = WORK_SIZE / 16  # longest input edge kept when cutting for symmetry
+SEAM_EDGE = WORK_SIZE / 48  # longest input edge kept when cutting for symmetry
 
 
 class MeshError(Exception):
