@@ -7,3 +7,11 @@ __pycache__/
 *.so
 *.dll
 *.dylib
+# Built from native/ by tools/build_native.py
+/native/build/
+/native/built/
+# Dependencies it downloads (see native/dependencies.txt)
+/native/quadwild/cmake-library/
+/native/quadwild/libs/*/
+!/native/quadwild/libs/quadretopology/
+!/native/quadwild/libs/lpsolve/

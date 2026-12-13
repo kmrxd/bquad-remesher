@@ -1,0 +1,12 @@
+# folder under native/quadwild, repository, commit (the fork's submodule pins)
+cmake-library https://www.graphics.rwth-aachen.de:9000/cmake/cmake-library.git 12377901769280afe687eb3e98e0a02850fabc52
+libs/CoMISo https://www.graphics.rwth-aachen.de:9000/CoMISo/CoMISo.git ae44c22b8a6d049e3e3f04a16eaa7eeafcf39d9e
+libs/OpenMesh https://www.graphics.rwth-aachen.de:9000/OpenMesh/OpenMesh.git b1d3278cd7578d02e44c008beaa8ce28fc24c6a7
+libs/eigen https://gitlab.com/libeigen/eigen.git e7248b26a1ed53fa030c5c459f7ea095dfd276ac
+libs/json https://github.com/nlohmann/json.git bc889afb4c5bf1c0d8ee29ef35eaaf4c8bef8a5d
+libs/lemon https://github.com/cgg-bern/lemon 129cee881431d777cc3058b93c59ef01dd3909ee
+libs/libigl https://github.com/libigl/libigl.git f68e055b7dfb281489aa4b921fba65686ff4d456
+libs/satsuma https://github.com/cgg-bern/libsatsuma 1564df6bcbb1346524fc5b9d96e4ba2719556d49
+libs/timekeeper https://github.com/cgg-bern/libTimekeeper 4f4b180e84c5fb4cdbf9c98ec2d260a75d8eeda2
+libs/vcglib https://github.com/cnr-isti-vclab/vcglib.git 8fd06e57cf10632ddcb84ad6aee65bcca55e0560
+libs/xfield_tracer https://github.com/cgg-bern/xfield_tracer_fork 2913b67607a2515bdc8019c582939fb32affbaa0
