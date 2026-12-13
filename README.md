@@ -32,6 +32,7 @@ the original is hidden, not deleted. `Esc` cancels.
 |---|---|
 | Quad Count | Approximate target. Half / Same / Double set it from the active mesh |
 | Symmetry | Remeshes one side of the local axis and mirrors it |
+| Radial, Axis | Remeshes half a segment, then mirrors and rotates it around the axis |
 | Keep Groups | Follows material and face set borders |
 | Draw Guide | Draw strokes on the mesh, press Done Drawing, then Remesh |
 | Use Guides, Guides | Switch strokes off, or pick another collection of curves |
@@ -60,7 +61,11 @@ the original is hidden, not deleted. `Esc` cancels.
 - Painted density is approximate: quad size changes from patch to patch, so
   small painted spots have little effect, and the effect is weaker with
   symmetry on.
-- A torus with all three symmetry axes can leave a few non-manifold edges.
+- Radial symmetry expects each segment to be mirror-symmetric (gears, flowers,
+  wheels; not spirals). It allows mirroring only along its own axis. Segments
+  meet on the axis, leaving a point with many edges there.
+- Every symmetry piece needs its own patches, so many segments raise the lowest
+  possible quad count.
 
 ## Develop
     python3 tools/fetch_libs.py     # download the libraries (checksum verified)

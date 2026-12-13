@@ -37,8 +37,15 @@ class BQUAD_PT_main(bpy.types.Panel):
         for label, ratio in (("Half", 0.5), ("Same", 1.0), ("Double", 2.0)):
             presets.operator("bquad.set_target", text=label).ratio = ratio
         axes = layout.row(align=True, heading="Symmetry")
-        for name in ("symmetry_x", "symmetry_y", "symmetry_z"):
-            axes.prop(settings, name, toggle=True)
+        radial = settings.radial_count > 1
+        for letter in "XYZ":
+            cell = axes.row(align=True)
+            # Radial symmetry only allows mirroring along its own axis.
+            cell.active = not radial or letter == settings.radial_axis
+            cell.prop(settings, "symmetry_" + letter.lower(), toggle=True)
+        layout.prop(settings, "radial_count")
+        if radial:
+            layout.row().prop(settings, "radial_axis", expand=True)
         layout.prop(settings, "keep_groups")
         layout.prop(settings, "adaptive")
         box = layout.box()

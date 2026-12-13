@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import math
 
-from bpy.props import BoolProperty, FloatProperty, IntProperty, PointerProperty
+from bpy.props import (BoolProperty, EnumProperty, FloatProperty, IntProperty,
+                       PointerProperty)
 from bpy.types import Collection, PropertyGroup
 
 
@@ -9,6 +10,13 @@ class BQUAD_Settings(PropertyGroup):
     symmetry_x: BoolProperty(name="X", default=False, description="Mirror across local X")
     symmetry_y: BoolProperty(name="Y", default=False, description="Mirror across local Y")
     symmetry_z: BoolProperty(name="Z", default=False, description="Mirror across local Z")
+    radial_count: IntProperty(
+        name="Radial", default=1, min=1, max=64,
+        description="Number of identical segments around the radial axis; 1 is off. "
+                    "Each segment must be mirror-symmetric")
+    radial_axis: EnumProperty(
+        name="Axis", default="Z",
+        items=[(a, a, f"Repeat around local {a}") for a in "XYZ"])
     keep_groups: BoolProperty(
         name="Keep Groups", default=True,
         description="Keep material and face set borders, and copy both to the result")

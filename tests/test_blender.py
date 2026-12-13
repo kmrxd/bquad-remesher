@@ -15,7 +15,7 @@ import unittest
 
 import bpy  # must come before bmesh when using the bpy module
 import bmesh
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.geometry import intersect_point_line
 from mathutils.kdtree import KDTree
@@ -476,6 +476,90 @@ class RemeshTest(unittest.TestCase):
         grid.free()
         self.assertEqual(source.folded, 0)
         self.assertTrue(all(p.normal.z > 0.99 for p in mesh.polygons))
+
+    def assert_rotationally_symmetric(self, obj, count, axis="Z"):
+        points = [v.co.copy() for v in obj.data.vertices]
+        tree = KDTree(len(points))
+        for i, point in enumerate(points):
+            tree.insert(point, i)
+        tree.balance()
+        turn = Matrix.Rotation(math.tau / count, 3, axis)
+        self.assertLess(max(tree.find(turn @ p)[2] for p in points), 1e-4)
+
+    def test_radial_symmetry(self):
+        shapes = {
+            "cylinder": (bpy.ops.mesh.primitive_cylinder_add, {"vertices": 120}, 6.28),
+            "torus": (bpy.ops.mesh.primitive_torus_add,
+                      {"major_segments": 120, "minor_segments": 24}, 1.23),
+            "sphere": (bpy.ops.mesh.primitive_ico_sphere_add,
+                       {"subdivisions": 5}, 4.17),
+        }
+        for name, (add, options, volume) in shapes.items():
+            for count in (2, 3, 8):
+                with self.subTest(shape=name, count=count):
+                    self.setUp()
+                    add(**options)
+                    self.settings.radial_count = count
+                    self.settings.target_faces = 3000
+                    result = self.remesh()
+                    self.assert_clean(result, volume)
+                    self.assert_rotationally_symmetric(result, count)
+
+    def test_radial_around_x_with_mirror(self):
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
+        self.settings.radial_count = 5
+        self.settings.radial_axis = "X"
+        self.settings.symmetry_x = True
+        self.settings.symmetry_y = True  # conflicts with radial, so ignored
+        self.settings.target_faces = 4000
+        result = self.remesh()
+        self.assert_clean(result, 4.17)
+        self.assert_rotationally_symmetric(result, 5, "X")
+
+    def test_torus_with_three_mirrors(self):
+        bpy.ops.mesh.primitive_torus_add(major_segments=64, minor_segments=24)
+        s = self.settings
+        s.symmetry_x = s.symmetry_y = s.symmetry_z = True
+        s.target_faces = 3000
+        self.assert_clean(self.remesh(), 1.22)
+
+    def test_mirrored_cylinder_has_clean_seams(self):
+        # Large cap faces used to crumple where the two mirror planes meet.
+        bpy.ops.mesh.primitive_cylinder_add(vertices=120)
+        self.settings.symmetry_x = self.settings.symmetry_y = True
+        self.settings.target_faces = 3000
+        self.assert_clean(self.remesh(), 6.28)
+
+    def test_panel_draws(self):
+        """Every property and operator the panel names must exist."""
+        settings = self.settings
+        operators = []
+
+        class Layout:
+            def row(self, **kwargs):
+                return self
+
+            column = box = row
+
+            def prop(self, data, name, **kwargs):
+                assert name in data.bl_rna.properties, name
+
+            def label(self, **kwargs):
+                pass
+
+            def operator(self, name, **kwargs):
+                area, operator = name.split(".")
+                getattr(getattr(bpy.ops, area), operator).get_rna_type()
+                operators.append(name)
+                return type("Properties", (), {})()
+
+        bpy.ops.mesh.primitive_cube_add()
+        panel = bquad_remesher.ui.BQUAD_PT_main
+        self.assertEqual(panel.bl_category, "BQuad Remesher")
+        for count in (1, 6):
+            settings.radial_count = count
+            panel.draw(type("Panel", (), {"layout": Layout()})(), bpy.context)
+        self.assertIn("bquad.remesh", operators)
 
     def test_presets(self):
         bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32)

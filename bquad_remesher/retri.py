@@ -22,14 +22,15 @@ def retriangulate(bm, feature, target_quads):
     length = math.sqrt(4.0 * area / (math.sqrt(3.0) * wanted))
     surface = BVHTree.FromBMesh(bm)
     for _ in range(ITERATIONS):
-        _split(bm, length * 4 / 3)
+        split_long_edges(bm, length * 4 / 3)
         _collapse(bm, feature, length * 4 / 5)
         _flip(bm, feature)
         _relax(bm, feature, surface)
     bm.normal_update()
 
 
-def _split(bm, limit):
+def split_long_edges(bm, limit):
+    """Halve edges until none is longer than limit; the shape is unchanged."""
     for _ in range(12):
         long_edges = [e for e in bm.edges if e.calc_length() > limit]
         if not long_edges:
