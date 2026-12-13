@@ -39,6 +39,8 @@ the original is hidden, not deleted. `Esc` cancels.
   simple and apart; crossing or very close strokes may give uneven quads.
 - With guides, group borders or seams on smooth surfaces, the mesh is prepared
   inside Blender, which is slower and can pause the interface on dense meshes.
+- Preparation and data transfer run inside Blender and pause the interface; on
+  very dense meshes (hundreds of thousands of faces) expect tens of seconds.
 - No density painting yet.
 - A torus with all three symmetry axes can leave a few non-manifold edges.
 

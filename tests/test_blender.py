@@ -9,6 +9,7 @@ import itertools
 import math
 import pathlib
 import sys
+import time
 import unittest
 
 import bpy  # must come before bmesh when using the bpy module
@@ -331,6 +332,17 @@ class RemeshTest(unittest.TestCase):
         self.assertEqual(bpy.ops.bquad.finish_guide(), {"FINISHED"})
         self.assertEqual(bpy.context.active_object, cube)
         self.assertEqual(len(self.settings.guides.objects), 0)  # empty: removed
+
+    def test_dense_mesh_is_not_slow(self):
+        # About 32,000 faces with UV borders: every preparation step runs.
+        bpy.ops.mesh.primitive_monkey_add()
+        modifier = bpy.context.active_object.modifiers.new("s", "SUBSURF")
+        modifier.levels = 3
+        self.settings.keep_uvs = True
+        self.settings.target_faces = 6000
+        start = time.monotonic()
+        self.assertEqual(stats(self.remesh())["sides"], {4})
+        self.assertLess(time.monotonic() - start, 90)  # took minutes before
 
     def test_presets(self):
         bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32)

@@ -115,7 +115,8 @@ def _clean(bm):
     """Weld duplicate points, drop loose geometry and make normals consistent."""
     if not bm.faces:
         raise MeshError("The mesh has no faces")
-    diagonal = max((v.co - bm.verts[:][0].co).length for v in bm.verts)
+    start = next(iter(bm.verts)).co.copy()
+    diagonal = max((v.co - start).length for v in bm.verts)
     bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=diagonal * 1e-6)
     bmesh.ops.dissolve_degenerate(bm, edges=bm.edges[:], dist=diagonal * 1e-7)
     wire = [e for e in bm.edges if not e.link_faces]

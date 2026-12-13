@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.10
+- Fix: the cleanup step took time proportional to the square of the point
+  count, so dense meshes sat for minutes before remeshing started (since 0.0.2)
+
 ## 0.0.9
 - Fix: preparing dense meshes with guides, group borders or seams was far too
   slow (minutes); edges are now merged in batches
