@@ -16,7 +16,7 @@ Compiled into the libraries (exact commits in `native/dependencies.txt`):
 | OpenMesh | BSD-3-Clause |
 | LEMON | Boost Software License 1.0 |
 | libsatsuma, libTimekeeper, nlohmann/json | MIT |
-| GMM++ | LGPL-3.0 with runtime exception |
+| GMM++ (headers in `native/gmm`) | LGPL-3.0 with runtime exception |
 | lp_solve (in `native/quadwild/libs/lpsolve`) | LGPL-2.1 |
 
 The release zips contain libraries built from `native/quadwild` by

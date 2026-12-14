@@ -11,15 +11,11 @@ The libraries are written to native/built/<platform>/ and copied into the
 add-on's engine folder. The dependencies' licence files go in
 native/built/<platform>/licenses/, for tools/build.py to ship with them.
 """
-import hashlib
 import os
 import pathlib
 import platform
 import shutil
 import subprocess
-import tarfile
-import time
-import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NATIVE = ROOT / "native"
@@ -34,13 +30,6 @@ SYSTEMS = {
                ["-G", "Ninja", "-DCMAKE_OSX_ARCHITECTURES=arm64",
                 "-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0"]),
 }
-
-# GMM is a release archive, not a repository; its server is sometimes busy.
-GMM_SERVERS = ("https://download-mirror.savannah.gnu.org",
-               "https://download.savannah.gnu.org")
-GMM_ARCHIVE = "releases/getfem/stable/gmm-5.4.2.tar.gz"
-GMM_SHA224 = "8f4951901a55a1d1987d8199ed0e0b36ff2da26c870a4c3d55694a14"
-
 
 def run(*command):
     print("+", " ".join(map(str, command)), flush=True)
@@ -70,33 +59,6 @@ def fetch_dependencies():
         stamp.write_text(commit)
 
 
-def fetch_gmm():
-    target = SOURCE / "libs" / "gmm"
-    if (target / "include" / "gmm").is_dir():
-        return target / "include"
-    for attempt in range(4):
-        for server in GMM_SERVERS:
-            try:
-                with urllib.request.urlopen(f"{server}/{GMM_ARCHIVE}",
-                                            timeout=60) as reply:
-                    data = reply.read()
-            except OSError as error:
-                print(f"{server}: {error}", flush=True)
-                continue
-            if hashlib.sha224(data).hexdigest() != GMM_SHA224:
-                print(f"{server}: checksum mismatch", flush=True)
-                continue
-            BUILD.mkdir(parents=True, exist_ok=True)
-            (BUILD / "gmm.tar.gz").write_bytes(data)
-            with tarfile.open(BUILD / "gmm.tar.gz") as archive:
-                archive.extractall(BUILD / "gmm", filter="data")
-            shutil.copytree(next((BUILD / "gmm").iterdir()), target,
-                            dirs_exist_ok=True)
-            return target / "include"
-        time.sleep(20 * (attempt + 1))
-    raise SystemExit("could not download GMM")
-
-
 def patch_dependencies():
     """Remove a vcglib method that newer Clang refuses to compile.
 
@@ -121,7 +83,7 @@ def collect_licences(folder):
     """Compiled copies of these libraries must carry their notices."""
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
-    for library in sorted((SOURCE / "libs").iterdir()):
+    for library in [NATIVE / "gmm", *sorted((SOURCE / "libs").iterdir())]:
         for path in sorted(library.iterdir()):
             if path.is_file() and path.name.upper().startswith(
                     ("LICENSE", "LICENCE", "COPYING")):
@@ -132,7 +94,6 @@ def main():
     name, pattern, options = SYSTEMS[platform.system()]
     fetch_dependencies()
     patch_dependencies()
-    gmm = fetch_gmm()
     if name != "linux-x64":
         # Newer Clang rejects an old template spelling in vcglib by default.
         # CMake adds CXXFLAGS to its own defaults on the first configure.
@@ -140,7 +101,8 @@ def main():
             os.environ.get("CXXFLAGS", "")
             + " -Wno-missing-template-arg-list-after-template-kw").strip()
     run("cmake", "-S", SOURCE, "-B", BUILD, *options,
-        f"-DGMM_INCLUDE_DIR={gmm.as_posix()}",
+        # The copy in the repository, rather than a download.
+        f"-DGMM_INCLUDE_DIR={(NATIVE / 'gmm' / 'include').as_posix()}",
         "-DCMAKE_BUILD_TYPE=Release",
         "-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON",
         # Some dependencies still ask for very old CMake behaviour.

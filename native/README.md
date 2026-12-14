@@ -16,7 +16,11 @@ One dependency is changed after download: `tools/build_native.py` removes the
 unused `ImporterPLY::LoadCamera` method from vcglib, which does not compile with
 newer Clang.
 
-The third-party libraries it depends on are not copied. `dependencies.txt` pins
+`gmm/` holds the GMM++ 5.4.2 headers (LGPL-3.0 with runtime exception), taken
+from the Ubuntu `libgmm-dev` package so that a build does not depend on GMM's
+download server. Its generated `gmm_arch_config.h` is replaced by a portable one.
+
+The other third-party libraries are not copied. `dependencies.txt` pins
 each to a commit, and `tools/build_native.py` downloads and builds them.
 
     python3 tools/build_native.py
