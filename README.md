@@ -36,6 +36,8 @@ the original is hidden, not deleted. `Esc` cancels.
 | Keep Groups | Follows material and face set borders |
 | Draw Guide | Draw strokes on the mesh, press Done Drawing, then Remesh |
 | Use Guides, Guides | Switch strokes off, or pick another collection of curves |
+| Follow: Exact / Loose | Exact puts a line of edges on each stroke. Loose only turns the edge flow towards it |
+| Reach | Loose only: how far from a stroke the flow turns, in quads |
 | Adaptive Size | Smaller quads where the surface curves, larger where flat |
 | Paint Density, Painted Density | Paint where quads should be narrower (above 1) or wider (below 1) |
 | Keep UVs | Copies UVs and follows UV island borders (off by default) |
@@ -52,7 +54,9 @@ the original is hidden, not deleted. `Esc` cancels.
 - Transferred data is sampled from the nearest point on the original, so fine
   detail in it is only as sharp as the new quads. Shape key drivers and custom
   attributes are not copied.
-- Guides are followed as edge lines, not as soft direction hints. Keep strokes
+- Loose guides depend on the shape having somewhere to absorb the turn. On a
+  ring-like shape such as a plain torus they may do almost nothing
+- Exact guides are followed as edge lines. Keep strokes
   simple and apart; crossing or very close strokes may give uneven quads.
 - With guides, group borders or seams on smooth surfaces, the mesh is prepared
   inside Blender, which is slower and can pause the interface on dense meshes.

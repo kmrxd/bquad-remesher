@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Turn a Blender object into QuadWild input files, and the output back into a mesh."""
+import json
 import os
 
 import bmesh
@@ -42,6 +43,7 @@ class Source:
         self.keep_weights = True
         self.strokes = (0, 0)  # guide strokes found, used
         self.size_file = None  # per-point quad size, when it varies
+        self.guide_file = None  # loose guide strokes, for the direction field
 
 
 def prepare(obj, depsgraph, settings, workdir, strokes=()):
@@ -108,7 +110,10 @@ def prepare(obj, depsgraph, settings, workdir, strokes=()):
             # where the seams meet. Splitting them does not change the shape.
             retri.split_long_edges(bm, SEAM_EDGE)
         lines = _to_working(strokes, source)
-        source.strokes = (len(lines), guides.insert(bm, feature, lines))
+        if settings.guide_mode == "EXACT":
+            source.strokes = (len(lines), guides.insert(bm, feature, lines))
+        elif lines:
+            _write_guides(bm, lines, source, settings, workdir)
         bm.verts.index_update()
         bm.edges.index_update()
         bm.faces.index_update()
@@ -128,6 +133,21 @@ def prepare(obj, depsgraph, settings, workdir, strokes=()):
         bm.free()
         evaluated.to_mesh_clear()
     return source
+
+
+def _write_guides(bm, lines, source, settings, workdir):
+    """Save loose strokes for the engine, which bends its field towards them."""
+    used = guides.on_mesh(bm, lines)
+    source.strokes = (len(lines), len(used))
+    if not used:
+        return
+    # The reach is counted in quads, so estimate how wide one will be.
+    quads = max(settings.target_faces // source.symmetry.copies, 1)
+    width = (sum(f.calc_area() for f in bm.faces) / quads) ** 0.5
+    source.guide_file = os.path.join(workdir, "mesh.guides")
+    with open(source.guide_file, "w", encoding="utf-8") as handle:
+        json.dump({"reach": settings.guide_reach * width,
+                   "lines": [[list(p) for p in line] for line in used]}, handle)
 
 
 def _clean(bm):

@@ -49,6 +49,14 @@ class BQUAD_Settings(PropertyGroup):
     use_guides: BoolProperty(
         name="Use Guides", default=True,
         description="Make quad edges follow the curves in the guide collection")
+    guide_mode: EnumProperty(
+        name="Follow", default="EXACT",
+        items=(("EXACT", "Exact", "A line of quad edges runs along each stroke"),
+               ("LOOSE", "Loose", "Edge flow turns towards the strokes, without "
+                                  "an edge having to lie on them")))
+    guide_reach: FloatProperty(
+        name="Reach", default=6.0, min=1.0, max=20.0,
+        description="How far from a loose stroke the flow is turned, in quads")
     guides: PointerProperty(
         name="Guides", type=Collection,
         description="Curves in this collection are used as guide strokes")

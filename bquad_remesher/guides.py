@@ -90,6 +90,15 @@ def _on_surface(points, surface, step):
     return [p for p in pieces if len(p) > 1]
 
 
+def on_mesh(bm, lines):
+    """The parts of the strokes that lie on the mesh, projected onto it."""
+    bm.edges.ensure_lookup_table()
+    length = sum(e.calc_length() for e in bm.edges) / len(bm.edges)
+    surface = BVHTree.FromBMesh(bm)
+    return [stroke for line in lines
+            for stroke in _on_surface(line, surface, length / 2)]
+
+
 def insert(bm, feature, lines):
     """Mark feature edges along the guides. Returns how many strokes were used."""
     if not lines:

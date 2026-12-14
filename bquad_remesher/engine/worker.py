@@ -175,6 +175,13 @@ def run(job):
         os.fsencode(base + "_rem.rosy"),
     )
 
+    if job.get("guides"):
+        stage("Following guides")
+        sys.path.insert(0, HERE)
+        import field
+        field.steer(base + "_rem.obj", base + "_rem.rosy", base + "_rem.sharp",
+                    os.path.basename(job["guides"]))
+
     stage("Tracing patches")
     quadwild.trace2(os.fsencode(base + "_rem"))
     traced = base + "_rem_p0.obj"

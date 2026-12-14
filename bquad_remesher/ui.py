@@ -58,6 +58,10 @@ class BQUAD_PT_main(bpy.types.Panel):
         row.operator("bquad.draw_guide", icon="GREASEPENCIL")
         row.operator("bquad.clear_guides", text="", icon="TRASH")
         box.prop(settings, "use_guides")
+        box.row().prop(settings, "guide_mode", expand=True)
+        row = box.row()
+        row.enabled = settings.guide_mode == "LOOSE"
+        row.prop(settings, "guide_reach")
         box.prop(settings, "guides")
         keep = layout.column(heading="Keep")
         for name in ("keep_uvs", "keep_colors", "keep_weights", "keep_shape_keys"):

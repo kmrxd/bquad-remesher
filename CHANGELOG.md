@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.19
+- Loose guides: a new "Follow: Loose" option turns the edge flow towards your
+  strokes without forcing an edge onto them, with a Reach setting
+
 ## 0.0.18
 - The add-on maintainer is now listed as Deepak Kumar
 

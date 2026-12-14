@@ -34,7 +34,8 @@ def _command(job_path):
 
 
 class Job:
-    def __init__(self, workdir, settings, target_faces, preprocess, size_file):
+    def __init__(self, workdir, settings, target_faces, preprocess, size_file,
+                 guide_file=None):
         self.workdir = workdir
         self.log_path = os.path.join(workdir, "log.txt")
         self.result_path = os.path.join(workdir, "result.json")
@@ -51,6 +52,7 @@ class Job:
                 "target_faces": target_faces,
                 "scale": 1.0,
                 "size": size_file,
+                "guides": guide_file,
             }, handle)
         self.deadline = time.monotonic() + settings.time_limit
         self._log = open(self.log_path, "wb")

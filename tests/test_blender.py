@@ -549,6 +549,63 @@ class RemeshTest(unittest.TestCase):
         finally:
             mesh_io.SEAM_EDGE = limit
 
+    def loose_sphere(self, **settings):
+        """Remesh a sphere with a tilted arc as guide. Returns the mean angle
+        in degrees between that arc and the quad edges next to it."""
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
+        u = Vector((1, 0, 0))
+        v = Vector((0, math.cos(0.6), math.sin(0.6)))
+        arc = [u * math.cos(t / 15) + v * math.sin(t / 15) for t in range(-18, 19)]
+        self.add_guide(arc)
+        self.settings.target_faces = 1500
+        for name, value in settings.items():
+            setattr(self.settings, name, value)
+        result = self.remesh()
+        self.assert_clean(result, 4.19)
+        mesh = result.data
+        width = math.sqrt(4 * math.pi / len(mesh.polygons))
+        angles = []
+        for edge in mesh.edges:
+            a, b = (mesh.vertices[i].co for i in edge.vertices)
+            middle = (a + b) / 2
+            distance, along = min(
+                (((intersect_point_line(middle, p, q)[0] - middle).length, q - p)
+                 for p, q in zip(arc, arc[1:])
+                 if 0 <= intersect_point_line(middle, p, q)[1] <= 1),
+                key=lambda hit: hit[0], default=(width, None))
+            if distance < width:
+                angle = math.degrees(along.angle(b - a)) % 90
+                angles.append(min(angle, 90 - angle))
+        return sum(angles) / len(angles)
+
+    def test_loose_guide_turns_the_flow(self):
+        unguided = self.loose_sphere(guide_mode="LOOSE", use_guides=False)
+        self.setUp()
+        guided = self.loose_sphere(guide_mode="LOOSE")
+        print(f"\n  loose guide: {unguided:.1f} degrees off unguided, "
+              f"{guided:.1f} guided")
+        self.assertLess(guided, 10)
+        self.assertGreater(unguided, 20)
+
+    def test_loose_guide_with_symmetry(self):
+        guided = self.loose_sphere(guide_mode="LOOSE", symmetry_x=True)
+        self.assertLess(guided, 12)
+        points = [v.co.copy()
+                  for v in bpy.context.view_layer.objects.active.data.vertices]
+        tree = KDTree(len(points))
+        for index, point in enumerate(points):
+            tree.insert(point, index)
+        tree.balance()
+        for x, y, z in points:
+            self.assertLess(tree.find((-x, y, z))[2], 1e-4)
+
+    def test_loose_guide_away_from_the_mesh(self):
+        bpy.ops.mesh.primitive_uv_sphere_add()
+        self.add_guide([Vector((3, 0, 0)), Vector((3, 1, 0))])
+        self.settings.guide_mode = "LOOSE"
+        self.settings.target_faces = 600
+        self.assert_clean(self.remesh(), 4.1)
+
     def test_panel_draws(self):
         """Every property and operator the panel names must exist."""
         settings = self.settings
