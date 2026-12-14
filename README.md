@@ -76,5 +76,8 @@ the original is hidden, not deleted. `Esc` cancels.
 
 The engine's C++ source is in [`native/`](native/README.md).
 
+Each successful run of the Tests workflow on GitHub also leaves the three
+release zips in an artifact named `BQuad-Remesher-release-zips`.
+
 ## Licence
 GPL-3.0-or-later. See `THIRD_PARTY.md`.

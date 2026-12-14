@@ -101,3 +101,38 @@ jobs:
         run: python tests/test_blender.py
       - name: Button path test
         run: python tests/test_modal.py
+
+  package:
+    name: Release zips
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the code
+        run: |
+          git init -q --object-format=sha256 .
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: libs-*
+          path: artifacts
+      - name: Build the zips
+        run: |
+          mkdir -p native/built
+          for folder in artifacts/libs-*; do mv "$folder" "native/built/${folder#artifacts/libs-}"; done
+          python tools/build.py
+      - name: Install the Linux zip and remesh with it
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libgl1
+          python -m pip install bpy==5.3.1
+          BLENDER_USER_RESOURCES="$RUNNER_TEMP/blender" python tests/test_install.py dist/*-linux-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BQuad-Remesher-release-zips
+          path: dist/*.zip
+          if-no-files-found: error
