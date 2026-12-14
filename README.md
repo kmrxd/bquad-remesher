@@ -5,6 +5,11 @@ the Bi-MDF solver.
 
 **Built on [QRemeshify](https://github.com/ksami/QRemeshify) by ksami.**
 
+## Support
+BQuad Remesher is free and always will be. If it saved you time, you can
+[buy me a coffee on Ko-fi](https://ko-fi.com/kmrxd). It's built on QuadWild
+Bi-MDF and QRemeshify.
+
 ## Credits
 | Project | What BQuad Remesher takes from it |
 |---|---|
