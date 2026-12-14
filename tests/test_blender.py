@@ -22,6 +22,7 @@ from mathutils.kdtree import KDTree
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import bquad_remesher  # noqa: E402
+from bquad_remesher import mesh_io  # noqa: E402
 
 
 def stats(obj):
@@ -136,6 +137,49 @@ class RemeshTest(unittest.TestCase):
                 s.symmetry_x, s.symmetry_y, s.symmetry_z = axes
                 s.target_faces = 2000
                 self.assert_clean(self.remesh(), 4.17)
+
+    def test_broken_creases_are_ignored(self):
+        def marked(bm, sharp=False):
+            """How many steep edges there are, followed ones, and loose ends."""
+            bm.normal_update()
+            if sharp:
+                bm.edges.ensure_lookup_table()
+                bm.edges[0].smooth = False
+            steep = sum(len(e.link_faces) == 2
+                        and e.calc_face_angle(0) > self.settings.sharp_angle
+                        for e in bm.edges)
+            mesh_io._mark_features(bm, self.settings)
+            inner = [e for e in bm.edges if e.tag and len(e.link_faces) == 2]
+            ends = sum(sum(x.tag for x in v.link_edges) == 1
+                       for e in inner for v in e.verts)
+            bm.free()
+            return steep, len(inner), ends
+
+        def ridge(length):
+            """A low roof whose top is only sharp over `length`."""
+            bm = bmesh.new()
+            bmesh.ops.create_grid(bm, x_segments=40, y_segments=40, size=1)
+            for v in bm.verts:
+                slope = 0.5 * max(0.0, 1.0 - (v.co.y / (length * 0.8)) ** 2) ** 0.25
+                v.co.z = slope * max(0.0, 0.1 - abs(v.co.x))
+            return bm
+
+        steep, followed, ends = marked(ridge(0.22))  # a few edges long
+        self.assertGreater(steep, followed)
+        self.assertEqual(ends, 0)
+        steep, followed, ends = marked(ridge(1.2))  # a real line
+        self.assertEqual(followed, steep)
+        self.assertGreater(followed, 10)
+
+        sphere = bmesh.new()
+        bmesh.ops.create_icosphere(sphere, subdivisions=4, radius=1.0)
+        self.assertEqual(marked(sphere, sharp=True)[1], 1)  # the user's mark
+
+        cube = bmesh.new()
+        bmesh.ops.create_cube(cube, size=2)
+        bmesh.ops.subdivide_edges(cube, edges=cube.edges[:], cuts=7,
+                                  use_grid_fill=True)
+        self.assertEqual(marked(cube)[1:], (12 * 8, 0))
 
     def test_materials_and_face_sets_are_kept(self):
         bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)

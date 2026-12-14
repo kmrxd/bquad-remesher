@@ -17,9 +17,11 @@ from .symmetry import Symmetry
 # scaled to this size on the way in and scaled back on the way out.
 WORK_SIZE = 2.0
 FACE_SET = ".sculpt_face_set"
-SEAM_EDGE = WORK_SIZE / 48
+SEAM_EDGE = WORK_SIZE / 48  # longest edge kept when cutting for symmetry
 # Shapes less round than this (1 = sphere) are not safe to hand to QuadWild.
-THIN = 0.25  # longest input edge kept when cutting for symmetry
+THIN = 0.25
+# A crease with a loose end has to cross this much of the model to be followed.
+FRAGMENT = 0.2
 
 
 class MeshError(Exception):
@@ -183,22 +185,56 @@ def _remember_faces(bm, source, keep_groups):
 
 def _mark_features(bm, settings):
     """Flag (edge.tag) the edges the quad layout has to follow."""
+    marked = set()  # borders and lines the user chose; the rest is by angle
     for edge in bm.edges:
         faces = edge.link_faces
-        if len(faces) != 2:
-            edge.tag = True  # open border
-            continue
-        if settings.keep_groups and _group_border(bm, *faces):
+        if (len(faces) != 2  # open border
+                or settings.keep_groups and _group_border(bm, *faces)
+                or settings.keep_uvs and edge.seam
+                or settings.use_sharp and (not edge.smooth or edge.seam)):
             edge.tag = True
+            marked.add(edge)
             continue
-        if settings.keep_uvs and edge.seam:
-            edge.tag = True
+        edge.tag = (settings.use_sharp
+                    and edge.calc_face_angle(0.0) > settings.sharp_angle)
+    if settings.use_sharp:
+        _drop_fragments(bm, marked)
+
+
+def _drop_fragments(bm, marked):
+    """Ignore short, broken creases found by angle.
+
+    A sculpt has many places, such as eyelids and lip corners, where a few
+    edges happen to be sharp. Every loose end of such a line makes the engine
+    end it in a fan of squashed quads. Lines of a real hard edge close on
+    themselves, or run a long way.
+    """
+    size = max(max(v.co[i] for v in bm.verts) - min(v.co[i] for v in bm.verts)
+               for i in range(3))
+    seen = set()
+    for start in bm.edges:
+        if not start.tag or start in seen:
             continue
-        edge.tag = settings.use_sharp and (
-            not edge.smooth
-            or edge.seam
-            or edge.calc_face_angle(0.0) > settings.sharp_angle
-        )
+        seen.add(start)
+        line, stack = [], [start]
+        while stack:  # everything connected to it
+            edge = stack.pop()
+            line.append(edge)
+            for vert in edge.verts:
+                for other in vert.link_edges:
+                    if other.tag and other not in seen:
+                        seen.add(other)
+                        stack.append(other)
+        if not marked.isdisjoint(line):
+            continue
+        verts = {v for e in line for v in e.verts}
+        if all(sum(e.tag for e in v.link_edges) > 1 for v in verts):
+            continue  # no loose end
+        extent = max(max(v.co[i] for v in verts) - min(v.co[i] for v in verts)
+                     for i in range(3))
+        if extent < FRAGMENT * size:
+            for edge in line:
+                edge.tag = False
 
 
 def _has_flat_features(bm, settings):

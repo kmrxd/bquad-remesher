@@ -42,7 +42,7 @@ the original is hidden, not deleted. `Esc` cancels.
 | Paint Density, Painted Density | Paint where quads should be narrower (above 1) or wider (below 1) |
 | Keep UVs | Copies UVs and follows UV island borders (off by default) |
 | Keep Colors, Weights, Shape Keys | Copies them; a rigged mesh is remeshed at rest |
-| Detect Edges, Angle | Follows sharp edges, seams and hard angles |
+| Detect Edges, Angle | Follows sharp edges, seams and hard angles. Short broken creases, common on sculpts, are ignored |
 | Preprocess | Lets QuadWild retriangulate first |
 | Smooth Result | Relaxes the quads |
 | Time Limit | Gives up after this many seconds |

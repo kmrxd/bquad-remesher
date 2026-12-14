@@ -162,7 +162,9 @@ def run(job):
     stage("Analysing surface")
     params = Parameters(
         remesh=job["preprocess"],
-        sharpAngle=job["sharp_angle"] if job["use_sharp"] else -1,
+        # Blender has already looked for hard edges. Where it found none,
+        # the engine must not go looking on its own.
+        sharpAngle=job["sharp_angle"] if job["use_sharp"] and has_features else -1,
         alpha=0.01,
         scaleFact=1,
         hasFeature=has_features,

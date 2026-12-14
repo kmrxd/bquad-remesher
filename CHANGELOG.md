@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.20
+- Fix: with Detect Edges on, sculpted eyelids, lip corners and the like could
+  turn into fans of squashed, overlapping quads. Short creases with loose ends
+  are now ignored; marked sharp edges, seams and real hard edges are still kept
+
 ## 0.0.19
 - Loose guides: a new "Follow: Loose" option turns the edge flow towards your
   strokes without forcing an edge onto them, with a Reach setting
