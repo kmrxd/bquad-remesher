@@ -8,6 +8,7 @@ dropped, so meshes that have such lines are retriangulated here instead.
 import math
 
 import bmesh
+import bmesh.utils
 from mathutils.bvhtree import BVHTree
 
 MIN_TRIANGLES = 8000
@@ -36,8 +37,46 @@ def split_long_edges(bm, limit):
         if not long_edges:
             return
         bmesh.ops.subdivide_edges(bm, edges=long_edges, cuts=1)
-        bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3],
-                              quad_method="BEAUTY", ngon_method="BEAUTY")
+        _cut_into_triangles(bm, [f for f in bm.faces if len(f.verts) > 3])
+
+
+def _cut_into_triangles(bm, faces):
+    """Triangulate without ever repeating an edge the mesh already has.
+
+    Blender's own triangulation can, and the doubled faces that result breed
+    more long edges at every pass until it never finishes.
+    """
+    while faces:
+        face = faces.pop()
+        if len(face.verts) <= 3:
+            continue
+        corners = list(face.verts)
+        count = len(corners)
+        best = None
+        for i in range(count):
+            for j in range(i + 2, count - (i == 0)):
+                if bm.edges.get((corners[i], corners[j])) is not None:
+                    continue
+                first, second = corners[i:j + 1], corners[j:] + corners[:i + 1]
+                flattest = min(_thickness(first), _thickness(second))
+                if best is None or flattest > best[0]:
+                    best = (flattest, corners[i], corners[j])
+        if best is None or best[0] < 1e-6:
+            bmesh.ops.poke(bm, faces=[face])  # a new point is always safe
+            continue
+        other, _ = bmesh.utils.face_split(face, best[1], best[2])
+        faces += [face, other]
+
+
+def _thickness(corners):
+    """Area against longest side: 0 for points in a line."""
+    points = [v.co for v in corners]
+    normal = points[0] * 0
+    for a, b in zip(points, points[1:] + points[:1]):
+        normal += a.cross(b)
+    longest = max((a - b).length_squared
+                  for a, b in zip(points, points[1:] + points[:1]))
+    return normal.length / longest if longest else 0.0
 
 
 def _feature_edges(vert, feature):

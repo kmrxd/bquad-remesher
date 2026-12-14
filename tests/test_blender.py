@@ -22,7 +22,7 @@ from mathutils.kdtree import KDTree
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import bquad_remesher  # noqa: E402
-from bquad_remesher import mesh_io  # noqa: E402
+from bquad_remesher import mesh_io, retri  # noqa: E402
 
 
 def stats(obj):
@@ -180,6 +180,22 @@ class RemeshTest(unittest.TestCase):
         bmesh.ops.subdivide_edges(cube, edges=cube.edges[:], cuts=7,
                                   use_grid_fill=True)
         self.assertEqual(marked(cube)[1:], (12 * 8, 0))
+
+    def test_splitting_slivers_does_not_double_faces(self):
+        """This used to multiply faces until Blender seemed to hang."""
+        bm = bmesh.new()
+        a, b, c, d, e = [bm.verts.new(p) for p in (
+            (0, 0, 0), (2, 0, 0), (1, 0, 0), (1, 1, 0), (1, -1, 0))]
+        for face in ((a, b, d), (a, c, b), (c, a, e), (b, c, e)):
+            bm.faces.new(face)  # (a, c, b) has its points in a line
+        bm.normal_update()
+        retri.split_long_edges(bm, 0.3)
+        faces = [frozenset(f.verts) for f in bm.faces]
+        self.assertEqual(len(faces), len(set(faces)))
+        self.assertLess(len(faces), 1000)
+        self.assertFalse([e for e in bm.edges if len(e.link_faces) > 2])
+        self.assertFalse([e for e in bm.edges if e.calc_length() > 0.3])
+        bm.free()
 
     def test_materials_and_face_sets_are_kept(self):
         bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)

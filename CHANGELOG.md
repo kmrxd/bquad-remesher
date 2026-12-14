@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.0.21
+- Fix: with Keep Groups on, some meshes (for example two joined parts with face
+  sets) never finished and left Blender unresponsive
 - Freeze Border: a new option keeps the points of open borders exactly where
   they are, so a remeshed part still joins its neighbours
 
