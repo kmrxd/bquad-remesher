@@ -37,15 +37,41 @@ def split_long_edges(bm, limit):
         if not long_edges:
             return
         bmesh.ops.subdivide_edges(bm, edges=long_edges, cuts=1)
-        _cut_into_triangles(bm, [f for f in bm.faces if len(f.verts) > 3])
+        _triangulate_new(bm)
 
 
-def _cut_into_triangles(bm, faces):
+def _triangulate_new(bm):
     """Triangulate without ever repeating an edge the mesh already has.
 
     Blender's own triangulation can, and the doubled faces that result breed
-    more long edges at every pass until it never finishes.
+    more long edges at every pass until it never finishes. So it is tried on a
+    copy first, and only when that goes wrong are the faces cut one by one.
     """
+    trial = bm.copy()
+    _blender_triangulate(trial)
+    broken = _doubled(trial)
+    trial.free()
+    if broken:
+        _cut_carefully(bm, [f for f in bm.faces if len(f.verts) > 3])
+    else:
+        _blender_triangulate(bm)
+
+
+def _blender_triangulate(bm):
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3],
+                          quad_method="BEAUTY", ngon_method="BEAUTY")
+
+
+def _doubled(bm):
+    """Are there faces on top of each other, or edges with too many faces?"""
+    if any(len(e.link_faces) > 2 for e in bm.edges):
+        return True
+    corners = [frozenset(f.verts) for f in bm.faces]
+    return len(corners) != len(set(corners))
+
+
+def _cut_carefully(bm, faces):
+    """Cut faces one diagonal at a time, only where no edge exists yet."""
     while faces:
         face = faces.pop()
         if len(face.verts) <= 3:
