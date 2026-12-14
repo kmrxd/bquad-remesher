@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    branches: [main, native-source]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
