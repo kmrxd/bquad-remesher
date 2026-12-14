@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.0.18
+- The add-on maintainer is now listed as Deepak Kumar
+
 ## 0.0.17
 - The engine's C++ source is now in `native/`, and the libraries in the release
   zips are built from it on Windows, macOS and Linux

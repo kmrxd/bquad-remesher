@@ -1,10 +1,10 @@
 schema_version = "1.0.0"
 
 id = "bquad_remesher"
-version = "0.0.17"
+version = "0.0.18"
 name = "BQuad Remesher"
 tagline = "One-click quad remeshing powered by QuadWild"
-maintainer = "BQuad Remesher contributors"
+maintainer = "Deepak Kumar <kmrxd@proton.me>"
 type = "add-on"
 tags = ["Mesh"]
 blender_version_min = "5.0.0"
