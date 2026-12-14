@@ -3,6 +3,9 @@
 ## 0.0.19
 - Loose guides: a new "Follow: Loose" option turns the edge flow towards your
   strokes without forcing an edge onto them, with a Reach setting
+- Fix: flat surfaces such as a plane, grid or disc made the engine run out of
+  memory and fail
+- Fix: thin plates took minutes to remesh
 
 ## 0.0.18
 - The add-on maintainer is now listed as Deepak Kumar

@@ -606,6 +606,36 @@ class RemeshTest(unittest.TestCase):
         self.settings.target_faces = 600
         self.assert_clean(self.remesh(), 4.1)
 
+    def test_flat_surfaces(self):
+        # These used to exhaust memory inside QuadWild.
+        shapes = {
+            "plane": (bpy.ops.mesh.primitive_plane_add, {}, 4.0),
+            "grid": (bpy.ops.mesh.primitive_grid_add,
+                     {"x_subdivisions": 40, "y_subdivisions": 40}, 4.0),
+            "disc": (bpy.ops.mesh.primitive_circle_add,
+                     {"vertices": 64, "fill_type": "TRIFAN"}, math.pi),
+        }
+        for name, (add, options, area) in shapes.items():
+            with self.subTest(name):
+                self.setUp()
+                add(**options)
+                self.settings.target_faces = 500
+                result = self.remesh()
+                faces = result.data.polygons
+                self.assertTrue(all(len(f.vertices) == 4 for f in faces))
+                self.assertTrue(250 < len(faces) < 1000, len(faces))
+                self.assertAlmostEqual(sum(f.area for f in faces), area,
+                                       delta=0.05 * area)
+
+    def test_thin_plate_is_quick(self):
+        bpy.ops.mesh.primitive_cube_add()
+        bpy.context.active_object.scale = (1, 1, 0.02)
+        bpy.ops.object.transform_apply()
+        self.settings.target_faces = 500
+        start = time.time()
+        self.assert_clean(self.remesh(), 0.16)
+        self.assertLess(time.time() - start, 30)
+
     def test_panel_draws(self):
         """Every property and operator the panel names must exist."""
         settings = self.settings

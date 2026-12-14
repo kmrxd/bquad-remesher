@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Turn a Blender object into QuadWild input files, and the output back into a mesh."""
 import json
+import math
 import os
 
 import bmesh
@@ -16,7 +17,9 @@ from .symmetry import Symmetry
 # scaled to this size on the way in and scaled back on the way out.
 WORK_SIZE = 2.0
 FACE_SET = ".sculpt_face_set"
-SEAM_EDGE = WORK_SIZE / 48  # longest input edge kept when cutting for symmetry
+SEAM_EDGE = WORK_SIZE / 48
+# Shapes less round than this (1 = sphere) are not safe to hand to QuadWild.
+THIN = 0.25  # longest input edge kept when cutting for symmetry
 
 
 class MeshError(Exception):
@@ -87,10 +90,12 @@ def prepare(obj, depsgraph, settings, workdir, strokes=()):
 
         bm.normal_update()
         _mark_features(bm, settings)
-        flat_lines = bool(strokes) or _has_flat_features(bm, settings)
+        flat_lines = (bool(strokes) and settings.guide_mode == "EXACT"
+                      or _has_flat_features(bm, settings))
         _triangulate(bm)
         bm.normal_update()
-        source.preprocess = settings.preprocess and not flat_lines
+        thin = _encloses_little(bm)
+        source.preprocess = settings.preprocess and not (flat_lines or thin)
         _remember_faces(bm, source, settings.keep_groups)
 
         bad = sum(1 for e in bm.edges if len(e.link_faces) > 2)
@@ -102,7 +107,7 @@ def prepare(obj, depsgraph, settings, workdir, strokes=()):
         feature = bm.edges.layers.int.new("bquad_feature")
         for edge in bm.edges:
             edge[feature] = edge.tag
-        if settings.preprocess and flat_lines:
+        if thin or (settings.preprocess and flat_lines):
             quads = settings.target_faces // source.symmetry.copies
             retri.retriangulate(bm, feature, quads)
         elif source.symmetry.normals:
@@ -235,6 +240,23 @@ def _triangulate(bm):
     if rest:
         bmesh.ops.triangulate(bm, faces=rest, quad_method="BEAUTY",
                               ngon_method="BEAUTY")
+
+
+def _encloses_little(bm):
+    """Is this a flat sheet, a thin plate or the like? (bm: triangles)
+
+    QuadWild's preprocessing sizes its triangles by the enclosed volume. With
+    next to none it asks for triangles of no size: a flat mesh makes it run out
+    of memory and a thin one takes minutes, so these are prepared here.
+    """
+    volume, area = 0.0, 0.0
+    for face in bm.faces:
+        a, b, c = (v.co for v in face.verts)
+        volume += a.dot(b.cross(c)) / 6.0
+        area += face.calc_area()
+    # 1 for a sphere, 0 for a plane.
+    sphericity = math.pi ** (1 / 3) * (6.0 * abs(volume)) ** (2 / 3) / area
+    return sphericity < THIN
 
 
 def _group_border(bm, first, second):

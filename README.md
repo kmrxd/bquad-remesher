@@ -54,8 +54,8 @@ the original is hidden, not deleted. `Esc` cancels.
 - Transferred data is sampled from the nearest point on the original, so fine
   detail in it is only as sharp as the new quads. Shape key drivers and custom
   attributes are not copied.
-- Loose guides depend on the shape having somewhere to absorb the turn. On a
-  ring-like shape such as a plain torus they may do almost nothing
+- Loose guides are a hint: how closely the edges follow varies with the shape and
+  quad count, and ring-like shapes may respond weakly. Try another Reach
 - Exact guides are followed as edge lines. Keep strokes
   simple and apart; crossing or very close strokes may give uneven quads.
 - With guides, group borders or seams on smooth surfaces, the mesh is prepared
