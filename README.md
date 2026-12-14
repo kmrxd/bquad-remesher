@@ -34,6 +34,7 @@ the original is hidden, not deleted. `Esc` cancels.
 | Symmetry | Remeshes one side of the local axis and mirrors it |
 | Radial, Axis | Remeshes half a segment, then mirrors and rotates it around the axis |
 | Keep Groups | Follows material and face set borders |
+| Freeze Border | Keeps the points of open borders exactly, so the result still joins its neighbours. Off by default |
 | Draw Guide | Draw strokes on the mesh, press Done Drawing, then Remesh |
 | Use Guides, Guides | Switch strokes off, or pick another collection of curves |
 | Follow: Exact / Loose | Exact puts a line of edges on each stroke. Loose only turns the edge flow towards it |
@@ -51,6 +52,9 @@ the original is hidden, not deleted. `Esc` cancels.
 - The quad count is approximate. Sharp edges set a floor: a detailed model may
   not go as low as requested with Detect Edges on.
 - Symmetry keeps the **positive** side of each axis.
+- Freeze Border adds a ring of faces along each border. Some are triangles,
+  more of them the more the old and new point counts differ. It is not available
+  together with symmetry.
 - Transferred data is sampled from the nearest point on the original, so fine
   detail in it is only as sharp as the new quads. Shape key drivers and custom
   attributes are not copied.

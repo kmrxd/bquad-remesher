@@ -60,6 +60,11 @@ class BQUAD_Settings(PropertyGroup):
     guides: PointerProperty(
         name="Guides", type=Collection,
         description="Curves in this collection are used as guide strokes")
+    freeze_border: BoolProperty(
+        name="Freeze Border", default=False,
+        description="Keep the points of open borders exactly where they are, "
+                    "so the result still joins its neighbours. Adds a ring of "
+                    "faces along each border, with some triangles")
     use_sharp: BoolProperty(
         name="Detect Edges", default=True,
         description="Follow sharp edges, seams and hard angles. "

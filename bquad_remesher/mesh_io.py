@@ -10,7 +10,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
-from . import guides, retri, sizing, transfer
+from . import freeze, guides, retri, sizing, transfer
 from .symmetry import Symmetry
 
 # QuadWild misbehaves on very small or very large coordinates, so every mesh is
@@ -49,6 +49,7 @@ class Source:
         self.strokes = (0, 0)  # guide strokes found, used
         self.size_file = None  # per-point quad size, when it varies
         self.guide_file = None  # loose guide strokes, for the direction field
+        self.borders = []  # open borders to keep point for point
 
 
 def prepare(obj, depsgraph, settings, workdir, strokes=()):
@@ -92,6 +93,11 @@ def prepare(obj, depsgraph, settings, workdir, strokes=()):
 
         bm.normal_update()
         _mark_features(bm, settings)
+        # A mirrored result takes its borders from the kept side; freezing is
+        # only offered without symmetry.
+        if settings.freeze_border and not source.symmetry.normals:
+            source.borders = [[v.co.copy() for v in chain]
+                              for chain in freeze.loops(bm)]
         flat_lines = (bool(strokes) and settings.guide_mode == "EXACT"
                       or _has_flat_features(bm, settings))
         _triangulate(bm)
@@ -349,6 +355,9 @@ def build_mesh(path, source, name):
                 pass  # repeated face or vertex
         # Still in working coordinates here, like source.tree.
         source.folded = _unfold(bm, source)
+        if source.borders:
+            freeze.apply(bm, source.borders, source.tree)
+            source.folded = _unfold(bm, source)
         for vert in bm.verts:
             vert.co = vert.co / source.factor + source.center
         bm.normal_update()

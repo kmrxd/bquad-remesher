@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.21
+- Freeze Border: a new option keeps the points of open borders exactly where
+  they are, so a remeshed part still joins its neighbours
+
 ## 0.0.20
 - Fix: with Detect Edges on, sculpted eyelids, lip corners and the like could
   turn into fans of squashed, overlapping quads. Short creases with loose ends

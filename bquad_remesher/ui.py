@@ -66,6 +66,10 @@ class BQUAD_PT_main(bpy.types.Panel):
         keep = layout.column(heading="Keep")
         for name in ("keep_uvs", "keep_colors", "keep_weights", "keep_shape_keys"):
             keep.prop(settings, name)
+        row = layout.row()
+        row.enabled = not (settings.symmetry_x or settings.symmetry_y
+                           or settings.symmetry_z or settings.radial_count > 1)
+        row.prop(settings, "freeze_border")
         layout.prop(settings, "use_sharp")
         sub = layout.column()
         sub.active = settings.use_sharp

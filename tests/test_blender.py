@@ -680,6 +680,63 @@ class RemeshTest(unittest.TestCase):
         self.assert_clean(self.remesh(), 0.16)
         self.assertLess(time.time() - start, 30)
 
+    def assert_border_frozen(self, add, options, edit=None):
+        add(**options)
+        source = bpy.context.active_object
+        if edit:
+            edit(source)
+        wanted = bmesh.new()
+        wanted.from_mesh(source.data)
+        points = [v.co.copy() for v in wanted.verts if v.is_boundary]
+        count = sum(e.is_boundary for e in wanted.edges)
+        wanted.free()
+        self.settings.freeze_border = True
+        self.settings.target_faces = 800
+        bm = bmesh.new()
+        bm.from_mesh(self.remesh().data)
+        border = [v.co.copy() for v in bm.verts if v.is_boundary]
+        self.assertEqual(len(border), len(points))
+        self.assertEqual(sum(e.is_boundary for e in bm.edges), count)
+        tree = KDTree(len(border))
+        for index, point in enumerate(border):
+            tree.insert(point, index)
+        tree.balance()
+        self.assertLess(max(tree.find(p)[2] for p in points), 1e-5)
+        self.assertFalse([e for e in bm.edges if len(e.link_faces) > 2])
+        self.assertFalse([e for e in bm.edges
+                          if len(e.link_faces) == 2 and not e.is_contiguous])
+        quads = sum(len(f.verts) == 4 for f in bm.faces)
+        self.assertGreater(quads / len(bm.faces), 0.75)
+        bm.free()
+
+    def test_freeze_border(self):
+        def cap(obj):
+            bm = bmesh.new()
+            bm.from_mesh(obj.data)
+            bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -0.3],
+                             context="VERTS")
+            bm.to_mesh(obj.data)
+            bm.free()
+
+        shapes = {
+            "grid": (bpy.ops.mesh.primitive_grid_add,
+                     {"x_subdivisions": 20, "y_subdivisions": 20}, None),
+            "tube": (bpy.ops.mesh.primitive_cylinder_add,
+                     {"vertices": 24, "end_fill_type": "NOTHING"}, None),
+            "cap": (bpy.ops.mesh.primitive_uv_sphere_add,
+                    {"segments": 48, "ring_count": 24}, cap),
+        }
+        for name, (add, options, edit) in shapes.items():
+            with self.subTest(name):
+                self.setUp()
+                self.assert_border_frozen(add, options, edit)
+
+    def test_freeze_border_on_a_closed_mesh(self):
+        bpy.ops.mesh.primitive_uv_sphere_add()
+        self.settings.freeze_border = True
+        self.settings.target_faces = 600
+        self.assert_clean(self.remesh(), 4.1)
+
     def test_panel_draws(self):
         """Every property and operator the panel names must exist."""
         settings = self.settings
