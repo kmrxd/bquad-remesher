@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.17
+- The engine's C++ source is now in `native/`, and the libraries in the release
+  zips are built from it on Windows, macOS and Linux
+
 ## 0.0.16
 - Fix: the seam problem listed under 0.0.15 still happened on Windows and
   macOS. Seams are now joined point by point, never by distance

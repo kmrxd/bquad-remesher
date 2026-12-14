@@ -8,7 +8,8 @@ Windows, Ninja elsewhere). The dependencies listed in native/dependencies.txt
 are downloaded first, each at its pinned commit.
 
 The libraries are written to native/built/<platform>/ and copied into the
-add-on's engine folder.
+add-on's engine folder. The dependencies' licence files go in
+native/built/<platform>/licenses/, for tools/build.py to ship with them.
 """
 import hashlib
 import os
@@ -116,6 +117,17 @@ def patch_dependencies():
                     errors="surrogateescape")
 
 
+def collect_licences(folder):
+    """Compiled copies of these libraries must carry their notices."""
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    for library in sorted((SOURCE / "libs").iterdir()):
+        for path in sorted(library.iterdir()):
+            if path.is_file() and path.name.upper().startswith(
+                    ("LICENSE", "LICENCE", "COPYING")):
+                shutil.copy2(path, folder / f"{library.name}-{path.name}")
+
+
 def main():
     name, pattern, options = SYSTEMS[platform.system()]
     fetch_dependencies()
@@ -145,6 +157,7 @@ def main():
         shutil.copy2(found, out / library)
         shutil.copy2(found, ROOT / "bquad_remesher" / "engine" / library)
         print(f"built {out.relative_to(ROOT) / library}")
+    collect_licences(out / "licenses")
 
 
 if __name__ == "__main__":

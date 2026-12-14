@@ -8,7 +8,7 @@ the Bi-MDF solver.
 ## Credits
 | Project | What BQuad Remesher takes from it |
 |---|---|
-| [QRemeshify](https://github.com/ksami/QRemeshify) | The compiled QuadWild libraries (release 1.1.0), the solver config files and the Python bindings, adapted in `engine/worker.py` |
+| [QRemeshify](https://github.com/ksami/QRemeshify) | The solver config files, the Python bindings (adapted in `engine/worker.py`) and the shared-library version of the engine's source |
 | [QuadWild](https://github.com/nicopietroni/quadwild) | The remeshing method: field, patch tracing and quadrangulation |
 | [QuadWild Bi-MDF](https://github.com/cgg-bern/quadwild-bimdf) | The fast solver QuadWild uses here |
 
@@ -68,10 +68,13 @@ the original is hidden, not deleted. `Esc` cancels.
   possible quad count.
 
 ## Develop
-    python3 tools/fetch_libs.py     # download the libraries (checksum verified)
+    python3 tools/build_native.py   # build the libraries from native/ (CMake 3)
+    python3 tools/fetch_libs.py     # or download prebuilt ones (checksum verified)
     python3 tests/test_blender.py   # needs the bpy module, or run inside Blender
     python3 tests/test_modal.py     # the button path
-    python3 tools/build.py          # zips in dist/
+    python3 tools/build.py          # zips in dist/, from native/built/
+
+The engine's C++ source is in [`native/`](native/README.md).
 
 ## Licence
 GPL-3.0-or-later. See `THIRD_PARTY.md`.
