@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://kmrxd.github.io/bquad-remesher/sitemap.xml
