@@ -115,6 +115,57 @@ class RemeshTest(unittest.TestCase):
                 self.assertEqual(s["nonmanifold"], 0)
                 self.assertGreater(s["faces"], 3000)
 
+    def test_odd_inputs(self):
+        # Stray geometry, flipped or uneven scale, a scaled parent and hidden
+        # faces must all give a clean closed mesh the size of the original.
+        def stray(obj):
+            bm = bmesh.new()
+            bm.from_mesh(obj.data)
+            bm.verts.new((5, 5, 5))
+            bm.edges.new((bm.verts.new((6, 0, 0)), bm.verts.new((7, 0, 0))))
+            bm.to_mesh(obj.data)
+            bm.free()
+
+        def flipped(obj):
+            obj.scale = (-1, 1, 1)
+
+        def parented(obj):
+            parent = bpy.data.objects.new("parent", None)
+            bpy.context.scene.collection.objects.link(parent)
+            parent.scale = (2, 2, 2)
+            obj.parent = parent
+
+        def hidden(obj):
+            for polygon in obj.data.polygons[:100]:
+                polygon.hide = True
+
+        for tweak in (stray, flipped, parented, hidden):
+            with self.subTest(tweak=tweak.__name__):
+                self.setUp()
+                bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16)
+                original = bpy.context.active_object
+                size = original.dimensions.copy()  # the sphere alone
+                tweak(original)
+                bpy.context.view_layer.update()
+                if tweak is not stray:
+                    size = original.dimensions.copy()
+                self.settings.target_faces = 1000
+                result = self.remesh()
+                s = stats(result)
+                self.assertEqual(s["sides"], {4})
+                self.assertEqual((s["open"], s["nonmanifold"]), (0, 0))
+                for a, b in zip(result.dimensions, size):
+                    self.assertAlmostEqual(a / b, 1.0, delta=0.03)
+
+    def test_empty_mesh_is_refused(self):
+        bpy.data.objects.new("empty", bpy.data.meshes.new("empty"))
+        obj = bpy.data.objects["empty"]
+        bpy.context.scene.collection.objects.link(obj)
+        bpy.context.view_layer.objects.active = obj
+        obj.select_set(True)
+        with self.assertRaises(RuntimeError):
+            bpy.ops.bquad.remesh()
+
     def test_tiny_scaled_object(self):
         bpy.ops.mesh.primitive_uv_sphere_add(radius=0.0002, location=(3, 0, 0))
         original = bpy.context.active_object
