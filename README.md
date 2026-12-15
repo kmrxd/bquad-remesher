@@ -91,15 +91,5 @@ The engine's C++ source is in [`native/`](native/README.md).
 Each successful run of the Tests workflow on GitHub also leaves the three
 release zips in an artifact named `BQuad-Remesher-release-zips`.
 
-## Release
-1. Raise `version` in `blender_manifest.toml` and add its entry to
-   `CHANGELOG.md`.
-2. On GitHub, open **Actions → Release → Run workflow**.
-
-It builds and tests on all three systems, then publishes the release with its
-zips and notes, draws the next website picture and updates the website. If any
-step before publishing fails, nothing is released. The website is in `site/`
-and needs **Settings → Pages → Source: GitHub Actions** once.
-
 ## Licence
 GPL-3.0-or-later. See `THIRD_PARTY.md`.
