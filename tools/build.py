@@ -38,7 +38,12 @@ def main(prebuilt):
              if p.suffix in (".py", ".json", ".toml") and "__pycache__" not in p.parts]
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
+    # Platforms whose libraries were not built (see the release workflow's
+    # "skip Mac" option) are left out instead of failing.
     for platform in PLATFORMS:
+        if not prebuilt and not (BUILT / platform).is_dir():
+            print(f"skipping {platform}: nothing built")
+            continue
         if prebuilt:
             libraries = {f"engine/{name}": data
                          for name, data in fetch(platform).items()}

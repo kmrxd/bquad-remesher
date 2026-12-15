@@ -4,6 +4,11 @@ name: Release
 
 on:
   workflow_dispatch:
+    inputs:
+      skip_mac:
+        description: "Skip the Mac build (use when GitHub has no Mac runner free). The website then shows Mac as not available."
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -42,6 +47,8 @@ jobs:
   tests:
     needs: check
     uses: ./.github/workflows/test.yml
+    with:
+      skip_mac: ${{ inputs.skip_mac }}
 
   release:
     name: Publish the release

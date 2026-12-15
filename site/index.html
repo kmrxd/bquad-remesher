@@ -39,6 +39,8 @@ h1 em{font-style:normal;color:#b98cff}
 .sub{font-size:21px;line-height:1.55;color:#b4a8cc;margin:24px 0 36px;max-width:500px}
 .btn{display:inline-block;background:#b98cff;color:#180b30;font-weight:700;font-size:20px;padding:20px 34px;border-radius:10px}
 .btn:hover{background:#c9a6ff}
+.btn.off,.btn.off:hover{background:#3a2a5c;color:#b4a8cc;cursor:default}
+.alt span.off{color:#8d80a8;margin-right:14px}
 .alt{margin-top:18px;color:#b4a8cc;line-height:1.8}
 .alt a{color:#f1ecfa;text-decoration:underline;text-underline-offset:4px;margin-right:14px}
 .meta{margin-top:28px;font-size:15px;color:#8d80a8}
@@ -132,24 +134,35 @@ const mine = /Android|iPhone|iPad/.test(agent) ? null
   : /Linux/.test(agent) ? "linux-x64" : null;
 
 function showDownloads(release) {
-  const files = SYSTEMS
-    .map(([id, name]) => ({id, name, asset: release.assets.find(a => a.name.endsWith(`-${id}.zip`))}))
-    .filter(f => f.asset);
+  const files = SYSTEMS.map(([id, name]) => ({
+    id, name,
+    asset: release.assets.find(a => a.name.endsWith(`-${id}.zip`)),
+  }));
   document.getElementById("version").textContent = `Latest release ${release.tag_name}`;
   const main = files.find(f => f.id === mine);
   const button = document.getElementById("download");
-  if (main) {
+  if (main && main.asset) {
     button.textContent = `Download for ${main.name}`;
     button.href = main.asset.browser_download_url;
+  } else if (main) {
+    // This release has no build for the visitor's system.
+    button.textContent = `Not available yet for ${main.name}`;
+    button.removeAttribute("href");
+    button.classList.add("off");
+  } else if (!files.some(f => f.asset)) {
+    button.textContent = "Not available yet";
+    button.removeAttribute("href");
+    button.classList.add("off");
   }
   const others = document.getElementById("others");
   const rest = files.filter(f => f !== main);
   if (!rest.length) return;
   others.append(main ? "Also for " : "Choose: ");
   for (const file of rest) {
-    const link = document.createElement("a");
-    link.href = file.asset.browser_download_url;
-    link.textContent = file.name;
+    const link = document.createElement(file.asset ? "a" : "span");
+    link.textContent = file.asset ? file.name : `${file.name} (not available yet)`;
+    if (file.asset) link.href = file.asset.browser_download_url;
+    else link.className = "off";
     others.append(link);
   }
 }
