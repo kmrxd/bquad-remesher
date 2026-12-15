@@ -812,6 +812,9 @@ class RemeshTest(unittest.TestCase):
         operators = []
 
         class Layout:
+            use_property_split = use_property_decorate = False
+            scale_y = active = enabled = False
+
             def row(self, **kwargs):
                 return self
 
@@ -830,12 +833,27 @@ class RemeshTest(unittest.TestCase):
                 return type("Properties", (), {})()
 
         bpy.ops.mesh.primitive_cube_add()
-        panel = bquad_remesher.ui.BQUAD_PT_main
-        self.assertEqual(panel.bl_category, "BQuad Remesher")
+        main = bquad_remesher.ui.BQUAD_PT_main
+        self.assertEqual(main.bl_category, "BQuad Remesher")
+        panels = [c for c in bquad_remesher.ui.classes
+                  if c is main or c.bl_parent_id == main.bl_idname]
+        self.assertEqual(len(panels), 6)
         for count in (1, 6):
             settings.radial_count = count
-            panel.draw(type("Panel", (), {"layout": Layout()})(), bpy.context)
+            for panel in panels:
+                self.assertTrue(panel.poll(bpy.context)
+                                if hasattr(panel, "poll") else True)
+                this = type("Panel", (), {
+                    "layout": Layout(),
+                    "draw_body": staticmethod(
+                        lambda *a, panel=panel: panel.draw_body(None, *a)),
+                })()
+                panel.draw(this, bpy.context)
+                if hasattr(panel, "draw_header"):
+                    panel.draw_header(this, bpy.context)
         self.assertIn("bquad.remesh", operators)
+        self.assertIn("bquad.paint_density", operators)
+        self.assertIn("bquad.draw_guide", operators)
 
     def test_presets(self):
         bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32)

@@ -18,8 +18,9 @@ class BQUAD_Settings(PropertyGroup):
         name="Axis", default="Z",
         items=[(a, a, f"Repeat around local {a}") for a in "XYZ"])
     keep_groups: BoolProperty(
-        name="Keep Groups", default=True,
-        description="Keep material and face set borders, and copy both to the result")
+        name="Materials & Face Sets", default=True,
+        description="Quad edges run along the borders between materials and between "
+                    "face sets, and both are copied to the result")
     target_faces: IntProperty(
         name="Quad Count", default=5000, min=100, soft_max=100000, max=1000000,
         description="Approximate number of quads in the result")
@@ -37,10 +38,11 @@ class BQUAD_Settings(PropertyGroup):
         name="Shape Keys", default=True,
         description="Copy shape keys. The basis shape is what gets remeshed")
     adaptive: FloatProperty(
-        name="Adaptive Size", subtype="FACTOR", default=0.0, min=0.0, max=1.0,
-        description="Smaller quads where the surface curves, larger where flat")
+        name="Adapt to Curvature", subtype="FACTOR", default=0.0, min=0.0, max=1.0,
+        description="0 gives quads of even size. Higher gives smaller quads where "
+                    "the surface curves and larger ones where it is flat")
     use_density: BoolProperty(
-        name="Use Density Paint", default=True,
+        name="Use Painted Density", default=True,
         description='Use the "BQuad Density" vertex group to vary quad size')
     density: FloatProperty(
         name="Painted Density", default=2.0, min=0.33, max=3.0,

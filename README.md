@@ -32,24 +32,53 @@ All four projects are GPL; see `THIRD_PARTY.md`.
 Select a mesh in Object Mode and press **Remesh**. The result is a new object;
 the original is hidden, not deleted. `Esc` cancels.
 
+The panel keeps the everyday controls on top and the rest in folding sections.
+
 | Setting | What it does |
 |---|---|
 | Quad Count | Approximate target. Half / Same / Double set it from the active mesh |
-| Symmetry | Remeshes one side of the local axis and mirrors it |
+| Adapt to Curvature | 0 gives quads of even size. Higher gives smaller quads where the surface curves and larger ones where it is flat |
+| Materials & Face Sets | Quad edges follow the borders between materials and between face sets, and both are copied to the result |
+
+**Symmetry**
+
+| Setting | What it does |
+|---|---|
+| Mirror X Y Z | Remeshes one side of the local axis and mirrors it |
 | Radial, Axis | Remeshes half a segment, then mirrors and rotates it around the axis |
-| Keep Groups | Follows material and face set borders |
-| Freeze Border | Keeps the points of open borders exactly, so the result still joins its neighbours. Off by default |
+
+**Density Paint** (tick the box in its header to use it)
+
+| Setting | What it does |
+|---|---|
+| Paint Density | Paint where quads should be narrower (above 1) or wider (below 1) |
+| Painted Density | How much narrower or wider at full paint |
+
+**Guides** (tick the box in its header to use them)
+
+| Setting | What it does |
+|---|---|
 | Draw Guide | Draw strokes on the mesh, press Done Drawing, then Remesh |
-| Use Guides, Guides | Switch strokes off, or pick another collection of curves |
 | Follow: Exact / Loose | Exact puts a line of edges on each stroke. Loose only turns the edge flow towards it |
 | Reach | Loose only: how far from a stroke the flow turns, in quads |
-| Adaptive Size | Smaller quads where the surface curves, larger where flat |
-| Paint Density, Painted Density | Paint where quads should be narrower (above 1) or wider (below 1) |
-| Keep UVs | Copies UVs and follows UV island borders (off by default) |
-| Keep Colors, Weights, Shape Keys | Copies them; a rigged mesh is remeshed at rest |
+| Guides | Pick another collection of curves to use as strokes |
+
+**Keep Data**
+
+| Setting | What it does |
+|---|---|
+| UVs | Copies UVs and follows UV island borders (off by default) |
+| Colors, Weights, Shape Keys | Copies them; a rigged mesh is remeshed at rest |
+
+**Advanced**
+
+| Setting | What it does |
+|---|---|
+| Freeze Border | Keeps the points of open borders exactly, so the result still joins its neighbours. Off by default |
 | Detect Edges, Angle | Follows sharp edges, seams and hard angles. Short broken creases, common on sculpts, are ignored |
 | Preprocess | Lets QuadWild retriangulate first |
 | Smooth Result | Relaxes the quads |
+| Hide Original | Hides the source object after remeshing |
 | Time Limit | Gives up after this many seconds |
 
 ## Limits

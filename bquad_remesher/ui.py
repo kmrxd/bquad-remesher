@@ -2,6 +2,34 @@
 import bpy
 
 
+def _busy_message(context):
+    """What to show instead of the settings while a drawing or painting mode is on."""
+    active = context.active_object
+    if context.mode == "EDIT_CURVE" and active and "bquad_target" in active:
+        return "Draw on the mesh, then:", "bquad.finish_guide"
+    if context.mode == "PAINT_WEIGHT" and active and active.vertex_groups.active \
+            and active.vertex_groups.active.name == "BQuad Density":
+        return "Paint where detail is needed, then:", "bquad.finish_density"
+    return None
+
+
+class _Sub:
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "BQuad Remesher"
+    bl_parent_id = "BQUAD_PT_main"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    @classmethod
+    def poll(cls, context):
+        return _busy_message(context) is None
+
+    def draw(self, context):
+        self.layout.use_property_split = True
+        self.layout.use_property_decorate = False
+        self.draw_body(self.layout, context.scene.bquad)
+
+
 class BQUAD_PT_main(bpy.types.Panel):
     bl_label = "BQuad Remesher"
     bl_idname = "BQUAD_PT_main"
@@ -13,17 +41,10 @@ class BQUAD_PT_main(bpy.types.Panel):
         layout = self.layout
         settings = context.scene.bquad
 
-        active = context.active_object
-        if context.mode == "EDIT_CURVE" and active and "bquad_target" in active:
-            layout.label(text="Draw on the mesh, then:")
-            layout.operator("bquad.finish_guide", icon="CHECKMARK")
-            return
-
-        if context.mode == "PAINT_WEIGHT" and active and \
-                active.vertex_groups.active and \
-                active.vertex_groups.active.name == "BQuad Density":
-            layout.label(text="Paint where detail is needed, then:")
-            layout.operator("bquad.finish_density", icon="CHECKMARK")
+        busy = _busy_message(context)
+        if busy:
+            layout.label(text=busy[0])
+            layout.operator(busy[1], icon="CHECKMARK")
             return
 
         row = layout.row()
@@ -36,7 +57,16 @@ class BQUAD_PT_main(bpy.types.Panel):
         presets = layout.row(align=True)
         for label, ratio in (("Half", 0.5), ("Same", 1.0), ("Double", 2.0)):
             presets.operator("bquad.set_target", text=label).ratio = ratio
-        axes = layout.row(align=True, heading="Symmetry")
+        layout.prop(settings, "adaptive")
+        layout.column(heading="Follow").prop(settings, "keep_groups")
+
+
+class BQUAD_PT_symmetry(_Sub, bpy.types.Panel):
+    bl_label = "Symmetry"
+    bl_idname = "BQUAD_PT_symmetry"
+
+    def draw_body(self, layout, settings):
+        axes = layout.row(align=True, heading="Mirror")
         radial = settings.radial_count > 1
         for letter in "XYZ":
             cell = axes.row(align=True)
@@ -46,26 +76,57 @@ class BQUAD_PT_main(bpy.types.Panel):
         layout.prop(settings, "radial_count")
         if radial:
             layout.row().prop(settings, "radial_axis", expand=True)
-        layout.prop(settings, "keep_groups")
-        layout.prop(settings, "adaptive")
-        box = layout.box()
-        box.operator("bquad.paint_density", icon="BRUSH_DATA")
-        box.prop(settings, "use_density")
-        box.prop(settings, "density")
 
-        box = layout.box()
-        row = box.row(align=True)
+
+class BQUAD_PT_density(_Sub, bpy.types.Panel):
+    bl_label = "Density Paint"
+    bl_idname = "BQUAD_PT_density"
+
+    def draw_header(self, context):
+        self.layout.prop(context.scene.bquad, "use_density", text="")
+
+    def draw_body(self, layout, settings):
+        layout.operator("bquad.paint_density", icon="BRUSH_DATA")
+        col = layout.column()
+        col.active = settings.use_density
+        col.prop(settings, "density")
+
+
+class BQUAD_PT_guides(_Sub, bpy.types.Panel):
+    bl_label = "Guides"
+    bl_idname = "BQUAD_PT_guides"
+
+    def draw_header(self, context):
+        self.layout.prop(context.scene.bquad, "use_guides", text="")
+
+    def draw_body(self, layout, settings):
+        row = layout.row(align=True)
         row.operator("bquad.draw_guide", icon="GREASEPENCIL")
         row.operator("bquad.clear_guides", text="", icon="TRASH")
-        box.prop(settings, "use_guides")
-        box.row().prop(settings, "guide_mode", expand=True)
-        row = box.row()
+        col = layout.column()
+        col.active = settings.use_guides
+        col.row().prop(settings, "guide_mode", expand=True)
+        row = col.row()
         row.enabled = settings.guide_mode == "LOOSE"
         row.prop(settings, "guide_reach")
-        box.prop(settings, "guides")
-        keep = layout.column(heading="Keep")
+        col.prop(settings, "guides")
+
+
+class BQUAD_PT_keep(_Sub, bpy.types.Panel):
+    bl_label = "Keep Data"
+    bl_idname = "BQUAD_PT_keep"
+
+    def draw_body(self, layout, settings):
+        col = layout.column()
         for name in ("keep_uvs", "keep_colors", "keep_weights", "keep_shape_keys"):
-            keep.prop(settings, name)
+            col.prop(settings, name)
+
+
+class BQUAD_PT_advanced(_Sub, bpy.types.Panel):
+    bl_label = "Advanced"
+    bl_idname = "BQUAD_PT_advanced"
+
+    def draw_body(self, layout, settings):
         row = layout.row()
         row.enabled = not (settings.symmetry_x or settings.symmetry_y
                            or settings.symmetry_z or settings.radial_count > 1)
@@ -80,4 +141,5 @@ class BQUAD_PT_main(bpy.types.Panel):
         layout.prop(settings, "time_limit")
 
 
-classes = (BQUAD_PT_main,)
+classes = (BQUAD_PT_main, BQUAD_PT_symmetry, BQUAD_PT_density, BQUAD_PT_guides,
+           BQUAD_PT_keep, BQUAD_PT_advanced)

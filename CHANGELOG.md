@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.23
+- A tidier panel: Remesh, Quad Count, Half / Same / Double, Adapt to Curvature
+  and Materials & Face Sets stay on top. Symmetry, Density Paint, Guides,
+  Keep Data and Advanced are folding sections (closed by default). Density
+  Paint and Guides switch on and off with a tick in their header
+- Clearer names: "Adaptive Size" is now Adapt to Curvature and "Keep Groups"
+  is now Materials & Face Sets, both with plainer descriptions
+
 ## 0.0.22
 - Freeze Border: the ring of faces along the border now counts towards the
   quad count, so the result lands near the number you asked for
