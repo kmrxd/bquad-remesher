@@ -51,6 +51,16 @@ class Source:
         self.guide_file = None  # loose guide strokes, for the direction field
         self.borders = []  # open borders to keep point for point
 
+    @property
+    def reserved(self):
+        """Faces the frozen borders will add: about one per border point."""
+        return sum(len(chain) for chain in self.borders)
+
+    def engine_quads(self, settings):
+        """The quad count to ask the engine for, so the total lands on target."""
+        wanted = max(settings.target_faces // self.symmetry.copies, 1)
+        return max(wanted - self.reserved, wanted // 2, 1)
+
 
 def prepare(obj, depsgraph, settings, workdir, strokes=()):
     """Write mesh.obj and mesh.sharp for obj into workdir."""
@@ -116,8 +126,7 @@ def prepare(obj, depsgraph, settings, workdir, strokes=()):
         for edge in bm.edges:
             edge[feature] = edge.tag
         if thin or (settings.preprocess and flat_lines):
-            quads = settings.target_faces // source.symmetry.copies
-            retri.retriangulate(bm, feature, quads)
+            retri.retriangulate(bm, feature, source.engine_quads(settings))
         elif source.symmetry.normals:
             # Cutting a large face leaves long slivers that QuadWild crumples
             # where the seams meet. Splitting them does not change the shape.

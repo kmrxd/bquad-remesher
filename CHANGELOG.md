@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.22
+- Freeze Border: the ring of faces along the border now counts towards the
+  quad count, so the result lands near the number you asked for
+
 ## 0.0.21
 - Fix: with Keep Groups on, some meshes (for example two joined parts with face
   sets) never finished and left Blender unresponsive

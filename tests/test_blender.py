@@ -723,6 +723,8 @@ class RemeshTest(unittest.TestCase):
                           if len(e.link_faces) == 2 and not e.is_contiguous])
         quads = sum(len(f.verts) == 4 for f in bm.faces)
         self.assertGreater(quads / len(bm.faces), 0.75)
+        # The ring of border faces counts towards the target.
+        self.assertLess(abs(len(bm.faces) - 800), 800 * 0.3)
         bm.free()
 
     def test_freeze_border(self):
