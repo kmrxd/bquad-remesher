@@ -1,0 +1,93 @@
+# Press "Run workflow" to publish the version in blender_manifest.toml.
+# Nothing is published unless every build and test passes.
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: release
+
+jobs:
+  check:
+    name: Check the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - name: Check out the code
+        run: |
+          git init -q --object-format=sha256 .
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::Release from main"; exit 1; }
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' bquad_remesher/blender_manifest.toml)
+          if gh release view "v$version" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::v$version is already released. Raise the version first."
+            exit 1
+          fi
+          python3 tools/release_notes.py "$version" >/dev/null
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  tests:
+    needs: check
+    uses: ./.github/workflows/test.yml
+
+  release:
+    name: Publish the release
+    needs: [check, tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the code
+        run: |
+          git init -q --object-format=sha256 .
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v4
+        with:
+          name: BQuad-Remesher-release-zips
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: libs-linux-x64
+          path: bquad_remesher/engine
+      # The next shape for the website. A release does not depend on it.
+      - name: Draw the website picture
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libgl1
+          python -m pip install bpy==5.3.1 pillow
+          number=$(gh release list -R "$GITHUB_REPOSITORY" --limit 1000 --json tagName --jq length)
+          python tools/render_preview.py "$number" preview.png
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          last=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)
+          python3 tools/release_notes.py "$VERSION" $last > notes.md
+          files=(dist/*.zip)
+          [ -f preview.png ] && files+=(preview.png)
+          gh release create "v$VERSION" "${files[@]}" -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "v$VERSION" --notes-file notes.md
+
+  website:
+    needs: release
+    uses: ./.github/workflows/pages.yml
