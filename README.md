@@ -39,6 +39,7 @@ The panel keeps the everyday controls on top and the rest in folding sections.
 | Quad Count | Approximate target. Half / Same / Double set it from the active mesh |
 | Adapt to Curvature | 0 gives quads of even size. Higher gives smaller quads where the surface curves and larger ones where it is flat |
 | Smooth Result | Relaxes the quads |
+| Hide Original | Hides the source object after remeshing |
 | Keep: Materials & Face Sets | Quad edges follow the borders between materials and between face sets, and both are copied to the result |
 | Keep: UVs | Copies UVs and follows UV island borders (off by default) |
 | Keep: Colors, Weights, Shape Keys | Copies them; a rigged mesh is remeshed at rest |
@@ -78,7 +79,6 @@ The panel keeps the everyday controls on top and the rest in folding sections.
 | Setting | What it does |
 |---|---|
 | Preprocess | Lets QuadWild retriangulate first |
-| Hide Original | Hides the source object after remeshing |
 | Time Limit | Gives up after this many seconds |
 
 ## Limits

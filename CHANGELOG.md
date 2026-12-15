@@ -2,7 +2,7 @@
 
 ## 0.0.23
 - A tidier panel: Remesh, Quad Count, Half / Same / Double, Adapt to Curvature,
-  Smooth Result and a Keep list (Materials & Face Sets, UVs, Colors, Weights,
+  Smooth Result, Hide Original and a Keep list (Materials & Face Sets, UVs, Colors, Weights,
   Shape Keys) stay on top. Symmetry, Density Paint, Guides, Edges & Borders
   and Advanced are folding sections (closed by default). Density Paint and
   Guides switch on and off with a tick in their header

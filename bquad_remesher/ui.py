@@ -59,6 +59,7 @@ class BQUAD_PT_main(bpy.types.Panel):
             presets.operator("bquad.set_target", text=label).ratio = ratio
         layout.prop(settings, "adaptive")
         layout.prop(settings, "smooth")
+        layout.prop(settings, "hide_original")
         keep = layout.column(heading="Keep")
         for name in ("keep_groups", "keep_uvs", "keep_colors", "keep_weights",
                      "keep_shape_keys"):
@@ -137,7 +138,6 @@ class BQUAD_PT_advanced(_Sub, bpy.types.Panel):
 
     def draw_body(self, layout, settings):
         layout.prop(settings, "preprocess")
-        layout.prop(settings, "hide_original")
         layout.prop(settings, "time_limit")
 
 
