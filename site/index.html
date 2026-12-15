@@ -123,7 +123,7 @@ function showDownloads(release) {
   const main = files.find(f => f.id === mine);
   const button = document.getElementById("download");
   if (main) {
-    button.textContent = `Download for ${main.name.replace(" (Apple Silicon)", "")}`;
+    button.textContent = `Download for ${main.name}`;
     button.href = main.asset.browser_download_url;
   }
   const others = document.getElementById("others");
