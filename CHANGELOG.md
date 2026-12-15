@@ -1,10 +1,11 @@
 # Changelog
 
 ## 0.0.23
-- A tidier panel: Remesh, Quad Count, Half / Same / Double, Adapt to Curvature
-  and Materials & Face Sets stay on top. Symmetry, Density Paint, Guides,
-  Keep Data and Advanced are folding sections (closed by default). Density
-  Paint and Guides switch on and off with a tick in their header
+- A tidier panel: Remesh, Quad Count, Half / Same / Double, Adapt to Curvature,
+  Smooth Result and a Keep list (Materials & Face Sets, UVs, Colors, Weights,
+  Shape Keys) stay on top. Symmetry, Density Paint, Guides, Edges & Borders
+  and Advanced are folding sections (closed by default). Density Paint and
+  Guides switch on and off with a tick in their header
 - Clearer names: "Adaptive Size" is now Adapt to Curvature and "Keep Groups"
   is now Materials & Face Sets, both with plainer descriptions
 

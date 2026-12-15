@@ -38,7 +38,10 @@ The panel keeps the everyday controls on top and the rest in folding sections.
 |---|---|
 | Quad Count | Approximate target. Half / Same / Double set it from the active mesh |
 | Adapt to Curvature | 0 gives quads of even size. Higher gives smaller quads where the surface curves and larger ones where it is flat |
-| Materials & Face Sets | Quad edges follow the borders between materials and between face sets, and both are copied to the result |
+| Smooth Result | Relaxes the quads |
+| Keep: Materials & Face Sets | Quad edges follow the borders between materials and between face sets, and both are copied to the result |
+| Keep: UVs | Copies UVs and follows UV island borders (off by default) |
+| Keep: Colors, Weights, Shape Keys | Copies them; a rigged mesh is remeshed at rest |
 
 **Symmetry**
 
@@ -63,21 +66,18 @@ The panel keeps the everyday controls on top and the rest in folding sections.
 | Reach | Loose only: how far from a stroke the flow turns, in quads |
 | Guides | Pick another collection of curves to use as strokes |
 
-**Keep Data**
+**Edges & Borders**
 
 | Setting | What it does |
 |---|---|
-| UVs | Copies UVs and follows UV island borders (off by default) |
-| Colors, Weights, Shape Keys | Copies them; a rigged mesh is remeshed at rest |
+| Detect Edges, Angle | Follows sharp edges, seams and hard angles. Short broken creases, common on sculpts, are ignored |
+| Freeze Border | Keeps the points of open borders exactly, so the result still joins its neighbours. Off by default |
 
 **Advanced**
 
 | Setting | What it does |
 |---|---|
-| Freeze Border | Keeps the points of open borders exactly, so the result still joins its neighbours. Off by default |
-| Detect Edges, Angle | Follows sharp edges, seams and hard angles. Short broken creases, common on sculpts, are ignored |
 | Preprocess | Lets QuadWild retriangulate first |
-| Smooth Result | Relaxes the quads |
 | Hide Original | Hides the source object after remeshing |
 | Time Limit | Gives up after this many seconds |
 

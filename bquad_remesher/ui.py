@@ -58,7 +58,11 @@ class BQUAD_PT_main(bpy.types.Panel):
         for label, ratio in (("Half", 0.5), ("Same", 1.0), ("Double", 2.0)):
             presets.operator("bquad.set_target", text=label).ratio = ratio
         layout.prop(settings, "adaptive")
-        layout.column(heading="Follow").prop(settings, "keep_groups")
+        layout.prop(settings, "smooth")
+        keep = layout.column(heading="Keep")
+        for name in ("keep_groups", "keep_uvs", "keep_colors", "keep_weights",
+                     "keep_shape_keys"):
+            keep.prop(settings, name)
 
 
 class BQUAD_PT_symmetry(_Sub, bpy.types.Panel):
@@ -112,14 +116,19 @@ class BQUAD_PT_guides(_Sub, bpy.types.Panel):
         col.prop(settings, "guides")
 
 
-class BQUAD_PT_keep(_Sub, bpy.types.Panel):
-    bl_label = "Keep Data"
-    bl_idname = "BQUAD_PT_keep"
+class BQUAD_PT_edges(_Sub, bpy.types.Panel):
+    bl_label = "Edges & Borders"
+    bl_idname = "BQUAD_PT_edges"
 
     def draw_body(self, layout, settings):
-        col = layout.column()
-        for name in ("keep_uvs", "keep_colors", "keep_weights", "keep_shape_keys"):
-            col.prop(settings, name)
+        layout.prop(settings, "use_sharp")
+        sub = layout.column()
+        sub.active = settings.use_sharp
+        sub.prop(settings, "sharp_angle")
+        row = layout.row()
+        row.enabled = not (settings.symmetry_x or settings.symmetry_y
+                           or settings.symmetry_z or settings.radial_count > 1)
+        row.prop(settings, "freeze_border")
 
 
 class BQUAD_PT_advanced(_Sub, bpy.types.Panel):
@@ -127,19 +136,10 @@ class BQUAD_PT_advanced(_Sub, bpy.types.Panel):
     bl_idname = "BQUAD_PT_advanced"
 
     def draw_body(self, layout, settings):
-        row = layout.row()
-        row.enabled = not (settings.symmetry_x or settings.symmetry_y
-                           or settings.symmetry_z or settings.radial_count > 1)
-        row.prop(settings, "freeze_border")
-        layout.prop(settings, "use_sharp")
-        sub = layout.column()
-        sub.active = settings.use_sharp
-        sub.prop(settings, "sharp_angle")
         layout.prop(settings, "preprocess")
-        layout.prop(settings, "smooth")
         layout.prop(settings, "hide_original")
         layout.prop(settings, "time_limit")
 
 
 classes = (BQUAD_PT_main, BQUAD_PT_symmetry, BQUAD_PT_density, BQUAD_PT_guides,
-           BQUAD_PT_keep, BQUAD_PT_advanced)
+           BQUAD_PT_edges, BQUAD_PT_advanced)
