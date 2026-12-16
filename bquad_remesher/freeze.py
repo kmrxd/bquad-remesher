@@ -9,6 +9,7 @@ differ the strip needs triangles.
 from mathutils import Vector
 from mathutils.geometry import intersect_point_line
 
+MIN_SMOOTH = 12  # border points a loop needs before smooth_borders touches it
 INSET = 0.5  # how far the old border points move in, as a share of a quad
 
 
@@ -51,13 +52,18 @@ def smooth_borders(bm, surface, passes=5, reach=0.6):
     the triangles around it from folding over.
     """
     for chain in loops(bm):
+        if len(chain) < MIN_SMOOTH:
+            continue  # a short loop is all corners; smoothing would only shrink it
         start = [v.co.copy() for v in chain]
         limit = [reach * sum(e.calc_length() for e in v.link_edges) / len(v.link_edges)
                  for v in chain]
         points = list(start)
         for _ in range(passes):
-            points = [0.5 * p + 0.25 * (a + b) for a, p, b in
-                      zip(points[-1:] + points[:-1], points, points[1:] + points[:1])]
+            # Smooth, then push back out a little, so the loop does not shrink.
+            for weight in (0.5, -0.53):
+                points = [p + weight * ((a + b) / 2 - p) for a, p, b in
+                          zip(points[-1:] + points[:-1], points,
+                              points[1:] + points[:1])]
         for vert, home, point, room in zip(chain, start, points, limit):
             step = point - home
             if step.length > room:

@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      skip_mac:
+        description: "Skip the Mac build and tests"
+        type: boolean
+        default: false
   workflow_call:  # the release runs all of this first
     inputs:
       skip_mac:

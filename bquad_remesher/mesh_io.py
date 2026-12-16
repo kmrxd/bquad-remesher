@@ -105,10 +105,13 @@ def prepare(obj, depsgraph, settings, workdir, strokes=()):
         _mark_features(bm, settings)
         # A mirrored result takes its borders from the kept side; freezing is
         # only offered without symmetry.
-        if settings.freeze_border and not source.symmetry.normals:
-            source.borders = [[v.co.copy() for v in chain]
-                              for chain in freeze.loops(bm)]
-            if source.borders:
+        if not source.symmetry.normals:
+            chains = freeze.loops(bm)
+            if settings.freeze_border:
+                source.borders = [[v.co.copy() for v in chain] for chain in chains]
+            if chains:
+                # Without Freeze Border the result's border moves by at most a
+                # fraction of one input triangle, far less than a quad.
                 freeze.smooth_borders(bm, BVHTree.FromBMesh(bm))
                 bm.normal_update()
         flat_lines = (bool(strokes) and settings.guide_mode == "EXACT"
