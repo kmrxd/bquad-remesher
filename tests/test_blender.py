@@ -994,8 +994,9 @@ class RemeshTest(unittest.TestCase):
         panels = [c for c in bquad_remesher.ui.classes
                   if c is main or c.bl_parent_id == main.bl_idname]
         self.assertEqual(len(panels), 6)
-        for count in (1, 6):
+        for count, only in ((1, False), (6, False), (1, True)):
             settings.radial_count = count
+            settings.only_selected = only
             for panel in panels:
                 self.assertTrue(panel.poll(bpy.context)
                                 if hasattr(panel, "poll") else True)

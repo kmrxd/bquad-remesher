@@ -62,9 +62,11 @@ class BQUAD_PT_main(bpy.types.Panel):
         layout.prop(settings, "smooth")
         layout.prop(settings, "hide_original")
         keep = layout.column(heading="Keep")
-        for name in ("keep_groups", "keep_uvs", "keep_colors", "keep_weights",
-                     "keep_shape_keys"):
+        for name in ("keep_groups", "keep_uvs", "keep_colors", "keep_weights"):
             keep.prop(settings, name)
+        row = keep.row()
+        row.active = not settings.only_selected  # not kept for a selection
+        row.prop(settings, "keep_shape_keys")
 
 
 class BQUAD_PT_symmetry(_Sub, bpy.types.Panel):
@@ -72,6 +74,10 @@ class BQUAD_PT_symmetry(_Sub, bpy.types.Panel):
     bl_idname = "BQUAD_PT_symmetry"
 
     def draw_body(self, layout, settings):
+        if settings.only_selected:
+            layout.label(text="Not used with Selected Faces Only", icon="INFO")
+            layout = layout.column()
+            layout.active = False
         axes = layout.row(align=True, heading="Mirror")
         radial = settings.radial_count > 1
         for letter in "XYZ":
@@ -132,7 +138,8 @@ class BQUAD_PT_edges(_Sub, bpy.types.Panel):
         sub.prop(settings, "sharp_angle")
         row = layout.row()
         row.enabled = not (settings.symmetry_x or settings.symmetry_y
-                           or settings.symmetry_z or settings.radial_count > 1)
+                           or settings.symmetry_z or settings.radial_count > 1
+                           or settings.only_selected)
         row.prop(settings, "freeze_border")
 
 
