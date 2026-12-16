@@ -108,6 +108,9 @@ def prepare(obj, depsgraph, settings, workdir, strokes=()):
         if settings.freeze_border and not source.symmetry.normals:
             source.borders = [[v.co.copy() for v in chain]
                               for chain in freeze.loops(bm)]
+            if source.borders:
+                freeze.smooth_borders(bm, BVHTree.FromBMesh(bm))
+                bm.normal_update()
         flat_lines = (bool(strokes) and settings.guide_mode == "EXACT"
                       or _has_flat_features(bm, settings))
         _triangulate(bm)

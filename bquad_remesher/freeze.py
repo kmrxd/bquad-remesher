@@ -40,6 +40,31 @@ def loops(bm):
     return found
 
 
+def smooth_borders(bm, surface, passes=5, reach=0.6):
+    """Even out the zigzag of every open border, staying on the surface.
+
+    A border that zigzags from one triangle to the next (the edge of a face
+    selection, say) makes QuadWild trace hundreds of tiny patches, and the quad
+    count then cannot go below that. The engine gets the smoothed border; the
+    stitching in apply() ends the result on the original points anyway.
+    A point moves at most `reach` of the length of its own edges, which keeps
+    the triangles around it from folding over.
+    """
+    for chain in loops(bm):
+        start = [v.co.copy() for v in chain]
+        limit = [reach * sum(e.calc_length() for e in v.link_edges) / len(v.link_edges)
+                 for v in chain]
+        points = list(start)
+        for _ in range(passes):
+            points = [0.5 * p + 0.25 * (a + b) for a, p, b in
+                      zip(points[-1:] + points[:-1], points, points[1:] + points[:1])]
+        for vert, home, point, room in zip(chain, start, points, limit):
+            step = point - home
+            if step.length > room:
+                point = home + step * (room / step.length)
+            vert.co = surface.find_nearest(point)[0] or point
+
+
 def _lengths(points):
     """Distance along the closed line at each point, then the full length."""
     out = [0.0]

@@ -4,6 +4,9 @@
 - Selected Faces Only: remesh just the faces selected in Edit Mode and keep the
   rest of the mesh as it is. The new part ends on exactly the old border points,
   so it joins the rest without gaps
+- Freeze Border: a zigzag border (the edge of a face selection, for example)
+  no longer stops the quad count from going low. A dome with such an edge gave
+  about 1,500 quads for a request of 300 and now gives about 320
 - The panel's last section is now called Extra instead of Advanced
 
 ## 0.0.23

@@ -115,6 +115,24 @@ class RemeshTest(unittest.TestCase):
                 self.assertEqual(s["nonmanifold"], 0)
                 self.assertGreater(s["faces"], 3000)
 
+    def test_zigzag_border_does_not_set_a_floor(self):
+        # The edge of a face selection zigzags from triangle to triangle. That
+        # once made the engine trace patches along it and gave 1500 quads for
+        # a request of 300.
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
+        dome = bpy.context.active_object
+        bm = bmesh.new()
+        bm.from_mesh(dome.data)
+        bmesh.ops.delete(
+            bm, geom=[f for f in bm.faces if f.calc_center_median().z <= 0.1],
+            context="FACES")
+        bm.to_mesh(dome.data)
+        bm.free()
+        self.settings.freeze_border = True
+        self.settings.target_faces = 300
+        result = self.remesh()
+        self.assertLess(len(result.data.polygons), 450)
+
     def test_selected_faces_only(self):
         bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
         original = bpy.context.active_object

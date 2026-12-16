@@ -84,8 +84,7 @@ The panel keeps the everyday controls on top and the rest in folding sections.
 
 ## Limits
 - Selected Faces Only: shape keys are not kept, symmetry is ignored, and a
-  selection whose border touches itself at a point is not joined cleanly. The
-  quad count cannot go below what the length of the selection's border needs.
+  selection whose border touches itself at a point is not joined cleanly.
 - The quad count is approximate. Sharp edges set a floor: a detailed model may
   not go as low as requested with Detect Edges on.
 - Symmetry keeps the **positive** side of each axis.
