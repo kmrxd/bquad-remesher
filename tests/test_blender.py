@@ -848,7 +848,7 @@ class RemeshTest(unittest.TestCase):
         strong = self.loose_sphere(guide_mode="LOOSE", guide_strength=3.0)
         print(f"\n  loose guide strength: {weak:.1f} degrees off weak, "
               f"{strong:.1f} strong")
-        self.assertGreater(weak, strong + 2)
+        self.assertGreater(weak, strong + 5)
 
     def test_loose_guide_with_symmetry(self):
         guided = self.loose_sphere(guide_mode="LOOSE", symmetry_x=True)

@@ -107,6 +107,11 @@ def _solve(diagonal, rhs, start, first, second, turn):
     return z
 
 
+def _strength(value):
+    """Weak settings fade out quickly, strong ones add steadily."""
+    return value * value if value < 1.0 else value
+
+
 def steer(mesh_path, field_path, sharp_path, guide_path):
     """Rewrite field_path so it follows the strokes. Returns faces reached."""
     with open(guide_path, encoding="utf-8") as handle:
@@ -147,7 +152,7 @@ def steer(mesh_path, field_path, sharp_path, guide_path):
     # A stroke going straight into a face says nothing about directions on it.
     flat = wanted - (wanted * normal).sum(1, keepdims=True) * normal
     strength = np.linalg.norm(flat, axis=1)
-    pull = PULL * guides.get("strength", 1.0) * np.where(near, (1 - (distance / reach) ** 2) ** 2, 0) * strength
+    pull = PULL * _strength(guides.get("strength", 1.0)) * np.where(near, (1 - (distance / reach) ** 2) ** 2, 0) * strength
     target = cross4(flat)
 
     # The old field holds weakly inside the reach and firmly beyond twice it.
