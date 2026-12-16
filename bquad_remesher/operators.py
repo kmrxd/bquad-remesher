@@ -18,11 +18,14 @@ class BQUAD_OT_remesh(bpy.types.Operator):
     @classmethod
     def poll(cls, context):
         obj = context.active_object
-        return (not cls._running and context.mode == "OBJECT"
+        return (not cls._running and context.mode in {"OBJECT", "EDIT_MESH"}
                 and obj is not None and obj.type == "MESH")
 
     def _fill_queue(self, context):
         """The active mesh first, then the other selected meshes."""
+        if context.mode == "EDIT_MESH":
+            # Leaving Edit Mode writes the edited mesh and its selection back.
+            bpy.ops.object.mode_set(mode="OBJECT")
         active = context.active_object
         others = [o for o in context.selected_objects
                   if o.type == "MESH" and o is not active]

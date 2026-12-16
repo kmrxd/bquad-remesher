@@ -160,6 +160,22 @@ class RemeshTest(unittest.TestCase):
                          ["Icosphere", "Icosphere_remesh"])
         self.assertFalse([m for m in bpy.data.meshes if m.name.startswith("bquad_")])
 
+    def test_remesh_straight_from_edit_mode(self):
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4)
+        bpy.ops.object.mode_set(mode="EDIT")
+        bm = bmesh.from_edit_mesh(bpy.context.active_object.data)
+        for face in bm.faces:
+            face.select_set(face.calc_center_median().z > 0.1)
+        bmesh.update_edit_mesh(bpy.context.active_object.data)
+        self.settings.only_selected = True
+        self.settings.target_faces = 500
+        self.assertEqual(bpy.context.mode, "EDIT_MESH")
+        result = self.remesh()
+        self.assertEqual(bpy.context.mode, "OBJECT")
+        s = stats(result)
+        self.assertEqual((s["open"], s["nonmanifold"]), (0, 0))
+        self.assertEqual(result.name, "Icosphere_remesh")
+
     def test_selected_faces_needs_a_selection(self):
         bpy.ops.mesh.primitive_cube_add()
         for polygon in bpy.context.active_object.data.polygons:
