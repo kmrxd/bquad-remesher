@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.0.25
+- Keep: Attributes copies custom per-point and per-face attributes (including
+  the sculpt mask) to the result
 - Detect Edges also follows edges with a crease of 0.5 or more
 - Remesh can be pressed in Edit Mode: with Selected Faces Only it uses the
   faces selected there, and it leaves you in Object Mode with the result

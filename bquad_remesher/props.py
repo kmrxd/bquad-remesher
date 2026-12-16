@@ -36,6 +36,11 @@ class BQUAD_Settings(PropertyGroup):
         name="UVs", default=False,
         description="Copy UVs to the result and make the quads follow UV island "
                     "borders. Borders raise the lowest possible quad count")
+    keep_attributes: BoolProperty(
+        name="Attributes", default=True,
+        description="Copy custom per-point and per-face attributes, including the "
+                    "sculpt mask. Whole numbers and flags are taken from the "
+                    "nearest point, the rest is blended")
     keep_colors: BoolProperty(
         name="Colors", default=True, description="Copy color attributes")
     keep_weights: BoolProperty(

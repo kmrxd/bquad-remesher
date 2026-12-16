@@ -436,6 +436,35 @@ class RemeshTest(unittest.TestCase):
             self.assertAlmostEqual(keys["wide"].data[v.index].co.x,
                                    basis.x * 1.5, delta=0.03)
 
+    def test_custom_attributes_are_copied(self):
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
+        sphere = bpy.context.active_object
+        mesh = sphere.data
+        height = mesh.attributes.new("height", "FLOAT", "POINT")
+        height.data.foreach_set("value", [v.co.z for v in mesh.vertices])
+        zone = mesh.attributes.new("zone", "INT", "FACE")
+        zone.data.foreach_set("value", [int(p.center.z > 0) for p in mesh.polygons])
+        flow = mesh.attributes.new("flow", "FLOAT_VECTOR", "POINT")
+        flow.data.foreach_set("vector", [c for v in mesh.vertices for c in v.co])
+        self.settings.target_faces = 1000
+        result = self.remesh()
+        out = result.data
+        self.assertEqual(out.attributes["height"].data_type, "FLOAT")
+        self.assertEqual(out.attributes["zone"].domain, "FACE")
+        for vertex, value in zip(out.vertices, out.attributes["height"].data):
+            self.assertAlmostEqual(value.value, vertex.co.z, delta=0.05)
+        for vertex, value in zip(out.vertices, out.attributes["flow"].data):
+            self.assertLess((Vector(value.vector) - vertex.co).length, 0.06)
+        wrong = sum(1 for p, v in zip(out.polygons, out.attributes["zone"].data)
+                    if abs(p.center.z) > 0.1 and v.value != int(p.center.z > 0))
+        self.assertEqual(wrong, 0)
+        self.settings.keep_attributes = False
+        bpy.context.view_layer.objects.active = sphere
+        sphere.hide_set(False)
+        sphere.select_set(True)
+        plain = self.remesh()
+        self.assertNotIn("height", plain.data.attributes)
+
     def test_uvs_follow_their_islands(self):
         for symmetric in (False, True):
             with self.subTest(symmetric=symmetric):

@@ -74,10 +74,26 @@ class Data:
         self.active_uv = None
         self.colors = {}  # name -> (data type, domain, values)
         self.active_color = None
+        self.attributes = {}  # name -> (data type, domain, values)
+        self.triangle_face = []  # per triangle, the polygon it came from
         self.groups = []  # (name, locked)
         self.weights = []  # per vertex, {group index: weight}
         self.key_surface = None
         self.keys = []  # one dict per shape key, the reference key first
+
+
+ATTRIBUTE_TYPES = ("FLOAT", "INT", "BOOLEAN", "FLOAT_VECTOR")
+
+
+def _copyable(mesh, attribute):
+    """Is this a custom per-point or per-face attribute worth carrying over?"""
+    if attribute.domain not in ("POINT", "FACE") or attribute.is_required:
+        return False
+    if attribute.data_type not in ATTRIBUTE_TYPES:
+        return False
+    if attribute.name == "material_index" or mesh.color_attributes.get(attribute.name):
+        return False  # handled elsewhere
+    return attribute.name == ".sculpt_mask" or not attribute.name.startswith(".")
 
 
 def capture(obj, mesh, scale, settings):
@@ -102,6 +118,18 @@ def capture(obj, mesh, scale, settings):
                 [tuple(d.color) for d in attribute.data])
         if mesh.color_attributes.active_color is not None:
             data.active_color = mesh.color_attributes.active_color.name
+
+    if settings.keep_attributes:
+        data.triangle_face = [t.polygon_index for t in mesh.loop_triangles]
+        for attribute in mesh.attributes:
+            if not _copyable(mesh, attribute):
+                continue
+            if attribute.data_type == "FLOAT_VECTOR":
+                values = [tuple(d.vector) for d in attribute.data]
+            else:
+                values = [d.value for d in attribute.data]
+            data.attributes[attribute.name] = (
+                attribute.data_type, attribute.domain, values)
 
     if settings.keep_weights and obj.vertex_groups:
         data.groups = [(g.name, g.lock_weight) for g in obj.vertex_groups]
@@ -163,13 +191,15 @@ def apply(data, result, scale):
     mesh = result.data
     points = _scaled([v.co for v in mesh.vertices], scale)
     hits = []
-    if data.weights or any(d[1] == "POINT" for d in data.colors.values()):
+    if data.weights or any(d[1] == "POINT" for d in data.colors.values()) \
+            or any(d[1] == "POINT" for d in data.attributes.values()):
         for point in points:
             index = data.surface.triangle(point)
             hits.append((index, data.surface.weights(index, point)))
     _apply_corners(data, mesh, points)
     _apply_colors_points(data, mesh, hits)
     _apply_weights(data, result, hits)
+    _apply_attributes(data, mesh, points, hits)
     _apply_keys(data, result, points)
 
 
@@ -241,6 +271,35 @@ def _apply_colors_points(data, mesh, hits):
             out.append([sum(values[corners[k]][c] * weights[k] for k in range(3))
                         for c in range(4)])
         _new_color(mesh, data, name, out)
+
+
+def _apply_attributes(data, mesh, points, hits):
+    """Custom point and face attributes, from the nearest part of the original."""
+    surface = data.surface
+    for name, (data_type, domain, values) in data.attributes.items():
+        if mesh.attributes.get(name) is not None:
+            continue
+        attribute = mesh.attributes.new(name, data_type, domain)
+        out = []
+        if domain == "POINT":
+            for index, weights in hits:
+                corners = surface.triangles[index]
+                if data_type == "FLOAT":
+                    out.append(sum(values[c] * w for c, w in zip(corners, weights)))
+                elif data_type == "FLOAT_VECTOR":
+                    out.append([sum(values[c][i] * w for c, w in zip(corners, weights))
+                                for i in range(3)])
+                else:  # a whole number or a flag does not blend
+                    out.append(values[corners[max(range(3), key=weights.__getitem__)]])
+        else:
+            for polygon in mesh.polygons:
+                center = sum((points[i] for i in polygon.vertices), Vector()) \
+                    / len(polygon.vertices)
+                out.append(values[data.triangle_face[surface.triangle(center)]])
+        if data_type == "FLOAT_VECTOR":
+            attribute.data.foreach_set("vector", [c for v in out for c in v])
+        else:
+            attribute.data.foreach_set("value", out)
 
 
 def _apply_weights(data, result, hits):

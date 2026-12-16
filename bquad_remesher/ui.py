@@ -62,7 +62,8 @@ class BQUAD_PT_main(bpy.types.Panel):
         layout.prop(settings, "smooth")
         layout.prop(settings, "hide_original")
         keep = layout.column(heading="Keep")
-        for name in ("keep_groups", "keep_uvs", "keep_colors", "keep_weights"):
+        for name in ("keep_groups", "keep_uvs", "keep_colors", "keep_weights",
+                     "keep_attributes"):
             keep.prop(settings, name)
         row = keep.row()
         row.active = not settings.only_selected  # not kept for a selection

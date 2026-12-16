@@ -44,6 +44,7 @@ The panel keeps the everyday controls on top and the rest in folding sections.
 | Hide Original | Hides the source object after remeshing |
 | Keep: Materials & Face Sets | Quad edges follow the borders between materials and between face sets, and both are copied to the result |
 | Keep: UVs | Copies UVs and follows UV island borders (off by default) |
+| Keep: Attributes | Copies custom per-point and per-face attributes, including the sculpt mask |
 | Keep: Colors, Weights, Shape Keys | Copies them; a rigged mesh is remeshed at rest |
 
 **Symmetry**
@@ -96,7 +97,7 @@ The panel keeps the everyday controls on top and the rest in folding sections.
   together with symmetry.
 - Transferred data is sampled from the nearest point on the original, so fine
   detail in it is only as sharp as the new quads. Shape key drivers and custom
-  attributes are not copied.
+  attributes on edges or corners are not copied.
 - Loose guides are a hint: how closely the edges follow varies with the shape and
   quad count, and ring-like shapes may respond weakly. Try another Reach
 - Exact guides are followed as edge lines. Keep strokes
