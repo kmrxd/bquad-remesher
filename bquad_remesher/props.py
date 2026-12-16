@@ -87,7 +87,7 @@ class BQUAD_Settings(PropertyGroup):
                     "faces along each border, with some triangles")
     use_sharp: BoolProperty(
         name="Detect Edges", default=True,
-        description="Follow sharp edges, seams and hard angles. "
+        description="Follow sharp edges, creased edges, seams and hard angles. "
                     "Turn off to reach lower quad counts on organic shapes")
     sharp_angle: FloatProperty(
         name="Angle", subtype="ANGLE", default=math.radians(35),

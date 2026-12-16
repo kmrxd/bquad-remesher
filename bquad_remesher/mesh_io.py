@@ -208,9 +208,11 @@ def _remember_faces(bm, source, keep_groups):
 def _mark_features(bm, settings):
     """Flag (edge.tag) the edges the quad layout has to follow."""
     marked = set()  # borders and lines the user chose; the rest is by angle
+    crease = bm.edges.layers.float.get("crease_edge")
     for edge in bm.edges:
         faces = edge.link_faces
         if (len(faces) != 2  # open border
+                or settings.use_sharp and crease is not None and edge[crease] >= 0.5
                 or settings.keep_groups and _group_border(bm, *faces)
                 or settings.keep_uvs and edge.seam
                 or settings.use_sharp and (not edge.smooth or edge.seam)):

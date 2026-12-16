@@ -281,6 +281,26 @@ class RemeshTest(unittest.TestCase):
                 s.target_faces = 2000
                 self.assert_clean(self.remesh(), 4.17)
 
+    def test_creased_edges_are_followed(self):
+        samples = [Vector((math.cos(a), math.sin(a), 0.0))
+                   for a in (i * math.tau / 90 for i in range(90))]
+        means = []
+        for creased in (False, True):
+            self.setUp()
+            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
+            sphere = bpy.context.active_object
+            if creased:
+                crease = sphere.data.attributes.new("crease_edge", "FLOAT", "EDGE")
+                for edge in sphere.data.edges:
+                    a, b = (sphere.data.vertices[i].co for i in edge.vertices)
+                    if abs(a.z) < 1e-4 and abs(b.z) < 1e-4:
+                        crease.data[edge.index].value = 1.0
+            self.settings.target_faces = 1500
+            result = self.remesh()
+            means.append(distance_to_edges(result, samples)[0])
+        print(f"\n  crease: {means[0]:.4f} plain, {means[1]:.4f} creased")
+        self.assertLess(means[1], means[0] / 3)
+
     def test_broken_creases_are_ignored(self):
         def marked(bm, sharp=False):
             """How many steep edges there are, followed ones, and loose ends."""
