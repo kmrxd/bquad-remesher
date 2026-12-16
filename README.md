@@ -30,7 +30,8 @@ All four projects are GPL; see `THIRD_PARTY.md`.
 
 ## Use
 Select a mesh in Object Mode and press **Remesh**. The result is a new object;
-the original is hidden, not deleted. `Esc` cancels.
+the original is hidden, not deleted. `Esc` cancels. With several meshes selected,
+each is remeshed in turn with the same settings, the active one first.
 
 The panel keeps the everyday controls on top and the rest in folding sections.
 

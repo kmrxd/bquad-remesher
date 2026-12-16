@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.0.25
+- Several selected meshes are remeshed one after the other with the same
+  settings, the active one first
 - Loose guides: a new Strength setting says how hard a stroke pulls the edge flow
 - Density Paint can use any vertex group of the mesh: pick it in the new Group
   field. Paint Density still makes and fills one called BQuad Density

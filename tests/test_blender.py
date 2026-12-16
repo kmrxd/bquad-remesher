@@ -174,6 +174,23 @@ class RemeshTest(unittest.TestCase):
         result = self.remesh()
         self.assertEqual(stats(result)["sides"], {4})
 
+    def test_several_selected_meshes(self):
+        bpy.ops.mesh.primitive_uv_sphere_add(location=(0, 0, 0))
+        bpy.ops.mesh.primitive_cube_add(location=(5, 0, 0))
+        cube = bpy.context.active_object
+        bpy.ops.mesh.primitive_monkey_add(location=(-5, 0, 0))
+        bpy.ops.object.select_all(action="SELECT")
+        bpy.context.view_layer.objects.active = cube
+        self.settings.target_faces = 600
+        self.assertEqual(bpy.ops.bquad.remesh(), {"FINISHED"})
+        made = sorted(o.name for o in bpy.data.objects if o.name.endswith("_remesh"))
+        self.assertEqual(made, ["Cube_remesh", "Sphere_remesh", "Suzanne_remesh"])
+        for obj in bpy.data.objects:
+            self.assertEqual(obj.hide_get(), not obj.name.endswith("_remesh"))
+        self.assertEqual(sorted(o.name for o in bpy.context.selected_objects), made)
+        for name in made:
+            self.assertEqual(stats(bpy.data.objects[name])["sides"] & {5, 6}, set())
+
     def test_odd_inputs(self):
         # Stray geometry, flipped or uneven scale, a scaled parent and hidden
         # faces must all give a clean closed mesh the size of the original.

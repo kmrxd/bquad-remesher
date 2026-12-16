@@ -70,4 +70,18 @@ operator, context = start()
 assert operator.modal(context, event("ESC", "PRESS")) == {"CANCELLED"}
 assert not operator._job.running() and not Operator._running
 assert len(bpy.data.objects) == 2
+# Two selected meshes are remeshed one after the other.
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, location=(0, 0, 0))
+bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, location=(4, 0, 0))
+bpy.ops.object.select_all(action="SELECT")
+operator, context = start()
+outcome, turns = {"PASS_THROUGH"}, 0
+while outcome in ({"PASS_THROUGH"}, {"RUNNING_MODAL"}):
+    time.sleep(0.2)
+    outcome = operator.modal(context, event("TIMER"))
+    turns += 1
+assert outcome == {"FINISHED"}, (outcome, reports)
+assert len([o for o in bpy.data.objects if o.name.endswith("_remesh")]) == 2
+assert len(bpy.context.selected_objects) == 2 and not Operator._running
 print("MODAL OK", sorted({s for s in status if s}))

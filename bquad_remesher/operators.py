@@ -8,7 +8,7 @@ from . import guides, mesh_io, partial, process, rest, transfer
 
 
 class BQUAD_OT_remesh(bpy.types.Operator):
-    """Rebuild the active mesh with clean quads. Press Esc to cancel"""
+    """Rebuild the selected meshes with clean quads. Press Esc to cancel"""
     bl_idname = "bquad.remesh"
     bl_label = "Remesh"
     bl_options = {"REGISTER", "UNDO"}
@@ -21,14 +21,39 @@ class BQUAD_OT_remesh(bpy.types.Operator):
         return (not cls._running and context.mode == "OBJECT"
                 and obj is not None and obj.type == "MESH")
 
-    def _start(self, context):
+    def _fill_queue(self, context):
+        """The active mesh first, then the other selected meshes."""
+        active = context.active_object
+        others = [o for o in context.selected_objects
+                  if o.type == "MESH" and o is not active]
+        self._queue = [active.name] + [o.name for o in others]
+        self._made = []
+
+    def _begin_next(self, context):
+        """Start the next object that can be remeshed. False when none is left."""
+        while self._queue:
+            obj = bpy.data.objects.get(self._queue.pop(0))
+            if obj is not None and self._start(context, obj):
+                return True
+        return False
+
+    def _select_made(self, context):
+        made = [bpy.data.objects.get(n) for n in self._made]
+        made = [o for o in made if o is not None and o.name in context.view_layer.objects]
+        if len(made) > 1:
+            for other in context.selected_objects:
+                other.select_set(False)
+            for obj in made:
+                obj.select_set(True)
+            context.view_layer.objects.active = made[0]
+
+    def _start(self, context, obj):
         missing = process.missing_libraries()
         if missing:
             self.report({"ERROR"}, "QuadWild libraries are missing for this system: "
                         + ", ".join(missing))
             return False
         settings = context.scene.bquad
-        obj = context.active_object
         self._others = None
         work = obj
         faces = partial.selected(obj) if settings.only_selected else None
@@ -95,8 +120,9 @@ class BQUAD_OT_remesh(bpy.types.Operator):
         except RuntimeError as error:
             self.report({"ERROR"}, str(error))
             return {"CANCELLED"}
-        _add_object(context, original, mesh, self._source,
-                    joined=self._others is not None)
+        made = _add_object(context, original, mesh, self._source,
+                           joined=self._others is not None)
+        self._made.append(made.name)
         if self._others is not None:
             partial.remove(self._others)
             self._others = None
@@ -128,20 +154,24 @@ class BQUAD_OT_remesh(bpy.types.Operator):
 
     def execute(self, context):
         """Blocking run, used by scripts and by redo."""
-        if not self._start(context):
-            return {"CANCELLED"}
-        while self._job.running():
-            if self._job.timed_out():
-                self._job.stop()
-                self.report({"ERROR"}, "Remesh stopped: time limit reached")
-                return {"CANCELLED"}
-            time.sleep(0.1)
-        return self._finish(context)
+        self._fill_queue(context)
+        while self._begin_next(context):
+            while self._job.running():
+                if self._job.timed_out():
+                    self._job.stop()
+                    self._job.cleanup()
+                    self.report({"ERROR"}, "Remesh stopped: time limit reached")
+                    return {"CANCELLED"}
+                time.sleep(0.1)
+            self._finish(context)
+        self._select_made(context)
+        return {"FINISHED"} if self._made else {"CANCELLED"}
 
     def invoke(self, context, event):
         if bpy.app.background:
             return self.execute(context)
-        if not self._start(context):
+        self._fill_queue(context)
+        if not self._begin_next(context):
             return {"CANCELLED"}
         manager = context.window_manager
         self._timer = manager.event_timer_add(0.25, window=context.window)
@@ -169,8 +199,12 @@ class BQUAD_OT_remesh(bpy.types.Operator):
             context.workspace.status_text_set(
                 "BQuad Remesher: done, switch to Object Mode to add the result")
             return {"PASS_THROUGH"}
+        self._finish(context)
+        if self._begin_next(context):
+            return {"RUNNING_MODAL"}
         self._end_modal(context)
-        return self._finish(context)
+        self._select_made(context)
+        return {"FINISHED"} if self._made else {"CANCELLED"}
 
     def cancel(self, context):
         self._job.stop()
@@ -211,6 +245,7 @@ def _add_object(context, original, mesh, source, joined=False):
         context.view_layer.objects.active = result
     if context.scene.bquad.hide_original:
         original.hide_set(True)
+    return result
 
 
 class BQUAD_OT_target(bpy.types.Operator):
