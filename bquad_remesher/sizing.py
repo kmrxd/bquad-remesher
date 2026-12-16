@@ -9,13 +9,13 @@ LIMIT = 3.0
 
 
 def wanted(obj, settings):
-    painted = (settings.use_density and GROUP in obj.vertex_groups
+    painted = (settings.use_density and settings.density_group in obj.vertex_groups
                and abs(settings.density - 1.0) > 1e-3)
     return painted, settings.adaptive > 1e-3
 
 
-def painted_weights(obj, mesh):
-    index = obj.vertex_groups[GROUP].index
+def painted_weights(obj, mesh, name):
+    index = obj.vertex_groups[name].index
     return [next((g.weight for g in v.groups if g.group == index), 0.0)
             for v in mesh.vertices]
 
@@ -77,9 +77,13 @@ class BQUAD_OT_paint_density(bpy.types.Operator):
 
     def execute(self, context):
         obj = context.active_object
-        group = obj.vertex_groups.get(GROUP) or obj.vertex_groups.new(name=GROUP)
+        settings = context.scene.bquad
+        # Paint into the group chosen in the panel, or make the default one.
+        group = obj.vertex_groups.get(settings.density_group) \
+            or obj.vertex_groups.get(GROUP) or obj.vertex_groups.new(name=GROUP)
+        settings.density_group = group.name
         obj.vertex_groups.active_index = group.index
-        context.scene.bquad.use_density = True
+        settings.use_density = True
         bpy.ops.object.mode_set(mode="WEIGHT_PAINT")
         return {"FINISHED"}
 

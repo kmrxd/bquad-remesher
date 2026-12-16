@@ -535,11 +535,12 @@ class RemeshTest(unittest.TestCase):
                 (top if z > 0 else bottom).append((a - b).length)
         return (sum(top) / len(top)) / (sum(bottom) / len(bottom))
 
-    def painted_sphere(self, density, **settings):
+    def painted_sphere(self, density, group_name="BQuad Density", **settings):
         self.setUp()
         bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
         original = bpy.context.active_object
-        group = original.vertex_groups.new(name="BQuad Density")
+        group = original.vertex_groups.new(name=group_name)
+        self.settings.density_group = group_name
         for v in original.data.vertices:
             weight = min(max((v.co.z + 0.15) / 0.3, 0.0), 1.0)
             group.add([v.index], weight, "REPLACE")
@@ -553,6 +554,11 @@ class RemeshTest(unittest.TestCase):
         for v in result.data.vertices:
             self.assertAlmostEqual(v.co.length, 1.0, delta=0.02)  # shape kept
         return result
+
+    def test_any_vertex_group_can_set_the_density(self):
+        even = self.edge_ratio(self.painted_sphere(1.0))
+        custom = self.edge_ratio(self.painted_sphere(2.0, group_name="forehead"))
+        self.assertGreater(even / custom, 1.3)
 
     def test_painted_density(self):
         even = self.edge_ratio(self.painted_sphere(1.0))
@@ -881,6 +887,10 @@ class RemeshTest(unittest.TestCase):
 
             def prop(self, data, name, **kwargs):
                 assert name in data.bl_rna.properties, name
+
+            def prop_search(self, data, name, other, collection, **kwargs):
+                assert name in data.bl_rna.properties, name
+                assert collection in other.bl_rna.properties, collection
 
             def label(self, **kwargs):
                 pass

@@ -2,6 +2,7 @@
 import math
 
 from bpy.props import (BoolProperty, EnumProperty, FloatProperty, IntProperty,
+                       StringProperty,
                        PointerProperty)
 from bpy.types import Collection, PropertyGroup
 
@@ -48,6 +49,11 @@ class BQUAD_Settings(PropertyGroup):
         name="Adapt to Curvature", subtype="FACTOR", default=0.0, min=0.0, max=1.0,
         description="0 gives quads of even size. Higher gives smaller quads where "
                     "the surface curves and larger ones where it is flat")
+    density_group: StringProperty(
+        name="Group", default="BQuad Density",
+        description="Vertex group that says where quads should be smaller or larger. "
+                    "Paint Density makes and fills one called BQuad Density, but any "
+                    "weight group of the mesh can be used")
     use_density: BoolProperty(
         name="Use Painted Density", default=True,
         description='Use the "BQuad Density" vertex group to vary quad size')

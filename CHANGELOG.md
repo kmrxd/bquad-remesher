@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.25
+- Density Paint can use any vertex group of the mesh: pick it in the new Group
+  field. Paint Density still makes and fills one called BQuad Density
+
 ## 0.0.24
 - Selected Faces Only: remesh just the faces selected in Edit Mode and keep the
   rest of the mesh as it is. The new part ends on exactly the old border points,

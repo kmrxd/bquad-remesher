@@ -155,7 +155,7 @@ def prepare(obj, depsgraph, settings, workdir, strokes=()):
         painted, adaptive = sizing.wanted(obj, settings)
         if painted or adaptive:
             source.size_file = os.path.join(workdir, "mesh.size")
-            weights = sizing.painted_weights(obj, mesh) if painted else None
+            weights = sizing.painted_weights(obj, mesh, settings.density_group) if painted else None
             sizing.write(source.size_file, bm, source, settings, weights)
     finally:
         bm.free()

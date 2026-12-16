@@ -8,7 +8,7 @@ def _busy_message(context):
     if context.mode == "EDIT_CURVE" and active and "bquad_target" in active:
         return "Draw on the mesh, then:", "bquad.finish_guide"
     if context.mode == "PAINT_WEIGHT" and active and active.vertex_groups.active \
-            and active.vertex_groups.active.name == "BQuad Density":
+            and active.vertex_groups.active.name == context.scene.bquad.density_group:
         return "Paint where detail is needed, then:", "bquad.finish_density"
     return None
 
@@ -95,6 +95,8 @@ class BQUAD_PT_density(_Sub, bpy.types.Panel):
         layout.operator("bquad.paint_density", icon="BRUSH_DATA")
         col = layout.column()
         col.active = settings.use_density
+        col.prop_search(settings, "density_group", bpy.context.active_object,
+                        "vertex_groups")
         col.prop(settings, "density")
 
 

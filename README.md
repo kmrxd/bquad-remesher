@@ -57,6 +57,7 @@ The panel keeps the everyday controls on top and the rest in folding sections.
 | Setting | What it does |
 |---|---|
 | Paint Density | Paint where quads should be narrower (above 1) or wider (below 1) |
+| Group | The vertex group that holds the weights. Paint Density makes one called BQuad Density, but any weight group works |
 | Painted Density | How much narrower or wider at full paint |
 
 **Guides** (tick the box in its header to use them)
