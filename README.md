@@ -37,6 +37,7 @@ The panel keeps the everyday controls on top and the rest in folding sections.
 | Setting | What it does |
 |---|---|
 | Quad Count | Approximate target. Half / Same / Double set it from the active mesh |
+| Selected Faces Only | Remeshes only the faces selected in Edit Mode (select them, go back to Object Mode) and joins the result to the rest, which is left as it was. Quad Count is then for the selection |
 | Adapt to Curvature | 0 gives quads of even size. Higher gives smaller quads where the surface curves and larger ones where it is flat |
 | Smooth Result | Relaxes the quads |
 | Hide Original | Hides the source object after remeshing |
@@ -74,7 +75,7 @@ The panel keeps the everyday controls on top and the rest in folding sections.
 | Detect Edges, Angle | Follows sharp edges, seams and hard angles. Short broken creases, common on sculpts, are ignored |
 | Freeze Border | Keeps the points of open borders exactly, so the result still joins its neighbours. Off by default |
 
-**Advanced**
+**Extra**
 
 | Setting | What it does |
 |---|---|
@@ -82,6 +83,9 @@ The panel keeps the everyday controls on top and the rest in folding sections.
 | Time Limit | Gives up after this many seconds |
 
 ## Limits
+- Selected Faces Only: shape keys are not kept, symmetry is ignored, and a
+  selection whose border touches itself at a point is not joined cleanly. The
+  quad count cannot go below what the length of the selection's border needs.
 - The quad count is approximate. Sharp edges set a floor: a detailed model may
   not go as low as requested with Detect Edges on.
 - Symmetry keeps the **positive** side of each axis.

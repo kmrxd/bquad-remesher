@@ -1,10 +1,16 @@
 # Changelog
 
+## 0.0.24
+- Selected Faces Only: remesh just the faces selected in Edit Mode and keep the
+  rest of the mesh as it is. The new part ends on exactly the old border points,
+  so it joins the rest without gaps
+- The panel's last section is now called Extra instead of Advanced
+
 ## 0.0.23
 - A tidier panel: Remesh, Quad Count, Half / Same / Double, Adapt to Curvature,
   Smooth Result, Hide Original and a Keep list (Materials & Face Sets, UVs, Colors, Weights,
   Shape Keys) stay on top. Symmetry, Density Paint, Guides, Edges & Borders
-  and Advanced are folding sections (closed by default). Density Paint and
+  and Extra are folding sections (closed by default). Density Paint and
   Guides switch on and off with a tick in their header
 - Clearer names: "Adaptive Size" is now Adapt to Curvature and "Keep Groups"
   is now Materials & Face Sets, both with plainer descriptions

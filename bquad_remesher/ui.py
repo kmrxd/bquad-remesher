@@ -57,6 +57,7 @@ class BQUAD_PT_main(bpy.types.Panel):
         presets = layout.row(align=True)
         for label, ratio in (("Half", 0.5), ("Same", 1.0), ("Double", 2.0)):
             presets.operator("bquad.set_target", text=label).ratio = ratio
+        layout.prop(settings, "only_selected")
         layout.prop(settings, "adaptive")
         layout.prop(settings, "smooth")
         layout.prop(settings, "hide_original")
@@ -133,7 +134,7 @@ class BQUAD_PT_edges(_Sub, bpy.types.Panel):
 
 
 class BQUAD_PT_advanced(_Sub, bpy.types.Panel):
-    bl_label = "Advanced"
+    bl_label = "Extra"
     bl_idname = "BQUAD_PT_advanced"
 
     def draw_body(self, layout, settings):

@@ -115,6 +115,47 @@ class RemeshTest(unittest.TestCase):
                 self.assertEqual(s["nonmanifold"], 0)
                 self.assertGreater(s["faces"], 3000)
 
+    def test_selected_faces_only(self):
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
+        original = bpy.context.active_object
+        faces = original.data.polygons
+        for polygon in faces:
+            polygon.select = polygon.center.z > 0.1
+        kept = [p.index for p in faces if not p.select]
+        kept_centers = sorted(round(faces[i].center.z, 3) for i in kept)
+        self.settings.only_selected = True
+        self.settings.target_faces = 2500
+        result = self.remesh()
+        s = stats(result)
+        self.assertEqual(s["sides"] & {3, 4}, s["sides"])
+        self.assertEqual((s["open"], s["nonmanifold"]), (0, 0))
+        self.assertAlmostEqual(s["volume"] / 4.17, 1.0, delta=0.03)
+        # The faces that were not selected are all still there, untouched.
+        bm = bmesh.new()
+        bm.from_mesh(result.data)
+        lower = [f for f in bm.faces if f.calc_center_median().z < 0.0]
+        self.assertEqual(len(lower), len([c for c in kept_centers if c < 0.0]))
+        self.assertTrue(all(len(f.verts) == 3 for f in lower))
+        bm.free()
+        # The cut-out copies are gone.
+        self.assertEqual(sorted(o.name for o in bpy.data.objects),
+                         ["Icosphere", "Icosphere_remesh"])
+        self.assertFalse([m for m in bpy.data.meshes if m.name.startswith("bquad_")])
+
+    def test_selected_faces_needs_a_selection(self):
+        bpy.ops.mesh.primitive_cube_add()
+        for polygon in bpy.context.active_object.data.polygons:
+            polygon.select = False
+        self.settings.only_selected = True
+        with self.assertRaises(RuntimeError):
+            bpy.ops.bquad.remesh()
+        # With everything selected it is an ordinary remesh.
+        for polygon in bpy.context.active_object.data.polygons:
+            polygon.select = True
+        self.settings.target_faces = 600
+        result = self.remesh()
+        self.assertEqual(stats(result)["sides"], {4})
+
     def test_odd_inputs(self):
         # Stray geometry, flipped or uneven scale, a scaled parent and hidden
         # faces must all give a clean closed mesh the size of the original.

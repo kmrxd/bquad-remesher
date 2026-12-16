@@ -220,6 +220,8 @@ def run(job):
         if faces == 0:
             raise RuntimeError("QuadWild produced an empty mesh")
         error = abs(faces - target) / target if target else 0.0
+        print(f"pass {attempt}: size {scale:.3f} gives {faces} faces "
+              f"(wanted {target})", flush=True)
         if best is None or error < best[0]:
             keep = base + "_best.obj"
             os.replace(final, keep)

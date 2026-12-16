@@ -4,7 +4,7 @@ import time
 
 import bpy
 
-from . import guides, mesh_io, process, rest, transfer
+from . import guides, mesh_io, partial, process, rest, transfer
 
 
 class BQUAD_OT_remesh(bpy.types.Operator):
@@ -29,13 +29,24 @@ class BQUAD_OT_remesh(bpy.types.Operator):
             return False
         settings = context.scene.bquad
         obj = context.active_object
+        self._others = None
+        work = obj
+        faces = partial.selected(obj) if settings.only_selected else None
+        if faces is not None and not faces:
+            self.report({"ERROR"}, "Select some faces in Edit Mode first, "
+                        "or turn off Selected Faces Only")
+            return False
+        if faces:
+            work, self._others = partial.split(context, obj, faces)
+            settings = partial.settings_for_part(settings)
+            context.scene.collection.objects.link(work)
         workdir = process.make_workdir()
         try:
-            with rest.rest_pose(context, obj, settings.keep_weights,
+            with rest.rest_pose(context, work, settings.keep_weights,
                                 settings.keep_shape_keys) as depsgraph:
-                strokes = guides.read(context.scene, obj, depsgraph)
+                strokes = guides.read(context.scene, work, depsgraph)
                 self._source = mesh_io.prepare(
-                    obj, depsgraph, settings, workdir, strokes)
+                    work, depsgraph, settings, workdir, strokes)
             self._job = process.Job(
                 workdir, settings,
                 self._source.engine_quads(settings),
@@ -43,14 +54,27 @@ class BQUAD_OT_remesh(bpy.types.Operator):
                 self._source.guide_file)
         except (mesh_io.MeshError, OSError) as error:
             shutil.rmtree(workdir, ignore_errors=True)
+            self._drop_temporary(context, work)
             self.report({"ERROR"}, str(error))
             return False
+        self._drop_temporary(context, work, keep_rest=True)
         found, used = self._source.strokes
         if found and not used:
             self.report({"WARNING"}, "No guide stroke lies on this mesh")
         self._object_name = obj.name
         self._target = settings.target_faces
         return True
+
+    def _drop_temporary(self, context, work, keep_rest=False):
+        """Remove the cut-out copies; the rest is kept until the result is joined."""
+        if self._others is None:
+            return
+        if work.name in context.scene.collection.objects:
+            context.scene.collection.objects.unlink(work)
+        partial.remove(work)
+        if not keep_rest:
+            partial.remove(self._others)
+            self._others = None
 
     def _finish(self, context):
         try:
@@ -63,10 +87,21 @@ class BQUAD_OT_remesh(bpy.types.Operator):
         except (RuntimeError, OSError) as error:
             self.report({"ERROR"}, str(error))
             return {"CANCELLED"}
-        _add_object(context, original, mesh, self._source)
+        count = len(mesh.polygons)  # of the remeshed part
+        try:
+            if self._others is not None:
+                mesh = self._join(original, mesh)
+                mesh.name = original.data.name + "_remesh"
+        except RuntimeError as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        _add_object(context, original, mesh, self._source,
+                    joined=self._others is not None)
+        if self._others is not None:
+            partial.remove(self._others)
+            self._others = None
         self._job.cleanup()
 
-        count = len(mesh.polygons)
         if self._source.folded:
             self.report({"WARNING"}, f"Made {count} faces; {self._source.folded} "
                         "may be folded. Check the result or change the quad count")
@@ -76,6 +111,20 @@ class BQUAD_OT_remesh(bpy.types.Operator):
         else:
             self.report({"INFO"}, f"Made {count} faces")
         return {"FINISHED"}
+
+    def _join(self, original, mesh):
+        """Weld the remeshed selection to the faces that were left alone."""
+        for material in original.data.materials:
+            mesh.materials.append(material)
+        extra = bpy.data.objects.new("bquad_new", mesh)
+        extra.matrix_world = original.matrix_world.copy()
+        transfer.apply(self._source.data, extra, self._source.object_scale)
+        try:
+            return partial.join(bpy.context, self._others, extra)
+        except RuntimeError:
+            if bpy.data.objects.get("bquad_new") is extra:
+                bpy.data.objects.remove(extra)
+            raise
 
     def execute(self, context):
         """Blocking run, used by scripts and by redo."""
@@ -126,6 +175,9 @@ class BQUAD_OT_remesh(bpy.types.Operator):
     def cancel(self, context):
         self._job.stop()
         self._job.cleanup()
+        if self._others is not None:
+            partial.remove(self._others)
+            self._others = None
         self._end_modal(context)
 
     def _end_modal(self, context):
@@ -134,10 +186,11 @@ class BQUAD_OT_remesh(bpy.types.Operator):
         type(self)._running = False
 
 
-def _add_object(context, original, mesh, source):
+def _add_object(context, original, mesh, source, joined=False):
     """Add the result next to the original and make it the selection."""
-    for material in original.data.materials:
-        mesh.materials.append(material)
+    if not joined:
+        for material in original.data.materials:
+            mesh.materials.append(material)
     result = bpy.data.objects.new(original.name + "_remesh", mesh)
     for collection in original.users_collection or (context.scene.collection,):
         collection.objects.link(result)
@@ -146,7 +199,8 @@ def _add_object(context, original, mesh, source):
     result.parent_bone = original.parent_bone
     result.matrix_parent_inverse = original.matrix_parent_inverse.copy()
     result.matrix_world = original.matrix_world.copy()
-    transfer.apply(source.data, result, source.object_scale)
+    if not joined:
+        transfer.apply(source.data, result, source.object_scale)
     if source.keep_weights:
         rest.copy_armatures(original, result)
 
@@ -175,6 +229,9 @@ class BQUAD_OT_target(bpy.types.Operator):
     def execute(self, context):
         # Count a triangle as half a quad.
         polygons = context.active_object.data.polygons
+        if context.scene.bquad.only_selected:
+            chosen = [p for p in polygons if p.select]
+            polygons = chosen or polygons
         quads = sum(len(p.vertices) - 2 for p in polygons) / 2
         context.scene.bquad.target_faces = max(round(quads * self.ratio), 100)
         return {"FINISHED"}

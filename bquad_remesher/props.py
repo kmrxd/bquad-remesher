@@ -21,6 +21,13 @@ class BQUAD_Settings(PropertyGroup):
         name="Materials & Face Sets", default=True,
         description="Quad edges run along the borders between materials and between "
                     "face sets, and both are copied to the result")
+    only_selected: BoolProperty(
+        name="Selected Faces Only", default=False,
+        description="Remesh only the faces selected in Edit Mode and leave the rest "
+                    "as it is. The quad count is then for the selection. Borders "
+                    "that touch themselves at a point are not joined. Shape keys "
+                    "are not kept",
+    )
     target_faces: IntProperty(
         name="Quad Count", default=5000, min=100, soft_max=100000, max=1000000,
         description="Approximate number of quads in the result")
