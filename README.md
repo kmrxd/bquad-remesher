@@ -29,7 +29,7 @@ All four projects are GPL; see `THIRD_PARTY.md`.
 3. In the 3D Viewport press `N` and open the **BQuad Remesher** tab.
 
 ## Use
-Select a mesh in Object Mode and press **Remesh**. The result is a new object;
+Select a mesh and press **Remesh**. The result is a new object;
 the original is hidden, not deleted. `Esc` cancels. With several meshes selected,
 each is remeshed in turn with the same settings, the active one first.
 
