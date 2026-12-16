@@ -69,6 +69,11 @@ class BQUAD_Settings(PropertyGroup):
         items=(("EXACT", "Exact", "A line of quad edges runs along each stroke"),
                ("LOOSE", "Loose", "Edge flow turns towards the strokes, without "
                                   "an edge having to lie on them")))
+    guide_strength: FloatProperty(
+        name="Strength", default=1.0, min=0.05, max=5.0,
+        description="Loose guides only: how hard a stroke pulls the edge flow "
+                    "against the surface's own flow. Lower for a hint, higher "
+                    "for a firm turn")
     guide_reach: FloatProperty(
         name="Reach", default=6.0, min=1.0, max=20.0,
         description="How far from a loose stroke the flow is turned, in quads")

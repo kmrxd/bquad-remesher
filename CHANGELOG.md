@@ -1,6 +1,7 @@
 # Changelog
 
 ## 0.0.25
+- Loose guides: a new Strength setting says how hard a stroke pulls the edge flow
 - Density Paint can use any vertex group of the mesh: pick it in the new Group
   field. Paint Density still makes and fills one called BQuad Density
 

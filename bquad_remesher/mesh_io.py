@@ -175,6 +175,7 @@ def _write_guides(bm, lines, source, settings, workdir):
     source.guide_file = os.path.join(workdir, "mesh.guides")
     with open(source.guide_file, "w", encoding="utf-8") as handle:
         json.dump({"reach": settings.guide_reach * width,
+                   "strength": settings.guide_strength,
                    "lines": [[list(p) for p in line] for line in used]}, handle)
 
 

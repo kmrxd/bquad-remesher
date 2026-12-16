@@ -483,6 +483,32 @@ class RemeshTest(unittest.TestCase):
         self.assertLess(mean, without / 3)
         self.assert_clean(result, 4.17)
 
+    def test_guide_inside_a_selection(self):
+        ring = [(math.cos(a) * 0.8, math.sin(a) * 0.8, 0.6)
+                for a in (i * math.tau / 48 for i in range(49))]
+        ring = [tuple(c / math.hypot(*p) for c in p) for p in ring]
+        samples = [Vector(a).lerp(Vector(b), t / 8)
+                   for a, b in zip(ring, ring[1:]) for t in range(9)]
+        means = []
+        for use in (False, True):
+            self.setUp()
+            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
+            sphere = bpy.context.active_object
+            for polygon in sphere.data.polygons:
+                polygon.select = polygon.center.z > -0.1
+            self.add_guide(ring, False)
+            self.settings.use_guides = use
+            self.settings.only_selected = True
+            self.settings.target_faces = 1500
+            result = self.remesh()
+            s = stats(result)
+            self.assertEqual((s["open"], s["nonmanifold"]), (0, 0))
+            means.append(distance_to_edges(result, [Vector(p).normalized()
+                                                    for p in samples])[0])
+        print(f"\n  guide in a selection: {means[0]:.4f} unguided, "
+              f"{means[1]:.4f} guided")
+        self.assertLess(means[1], means[0] / 3)
+
     def test_open_guide_is_followed(self):
         points = [(math.sin(a), -math.cos(a) * math.cos(0.5 * a),
                    math.cos(a) * math.sin(0.5 * a))
@@ -762,6 +788,14 @@ class RemeshTest(unittest.TestCase):
               f"{guided:.1f} guided")
         self.assertLess(guided, 10)
         self.assertGreater(unguided, 20)
+
+    def test_loose_guide_strength(self):
+        weak = self.loose_sphere(guide_mode="LOOSE", guide_strength=0.05)
+        self.setUp()
+        strong = self.loose_sphere(guide_mode="LOOSE", guide_strength=3.0)
+        print(f"\n  loose guide strength: {weak:.1f} degrees off weak, "
+              f"{strong:.1f} strong")
+        self.assertGreater(weak, strong + 2)
 
     def test_loose_guide_with_symmetry(self):
         guided = self.loose_sphere(guide_mode="LOOSE", symmetry_x=True)

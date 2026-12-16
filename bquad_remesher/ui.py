@@ -114,9 +114,10 @@ class BQUAD_PT_guides(_Sub, bpy.types.Panel):
         col = layout.column()
         col.active = settings.use_guides
         col.row().prop(settings, "guide_mode", expand=True)
-        row = col.row()
-        row.enabled = settings.guide_mode == "LOOSE"
-        row.prop(settings, "guide_reach")
+        loose = col.column()
+        loose.enabled = settings.guide_mode == "LOOSE"
+        loose.prop(settings, "guide_strength")
+        loose.prop(settings, "guide_reach")
         col.prop(settings, "guides")
 
 

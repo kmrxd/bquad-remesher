@@ -66,6 +66,7 @@ The panel keeps the everyday controls on top and the rest in folding sections.
 |---|---|
 | Draw Guide | Draw strokes on the mesh, press Done Drawing, then Remesh |
 | Follow: Exact / Loose | Exact puts a line of edges on each stroke. Loose only turns the edge flow towards it |
+| Strength | Loose only: how hard a stroke pulls the edge flow. Lower for a hint, higher for a firm turn |
 | Reach | Loose only: how far from a stroke the flow turns, in quads |
 | Guides | Pick another collection of curves to use as strokes |
 
