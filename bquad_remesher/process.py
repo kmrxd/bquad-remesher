@@ -33,6 +33,10 @@ def _command(job_path):
             "--python", script, "--", job_path]
 
 
+class EngineError(RuntimeError):
+    """QuadWild stopped, either by crashing or by reporting an error."""
+
+
 class Job:
     def __init__(self, workdir, settings, target_faces, preprocess, size_file,
                  guide_file=None):
@@ -95,11 +99,11 @@ class Job:
             with open(self.result_path, encoding="utf-8") as handle:
                 result = json.load(handle)
         except (OSError, ValueError):
-            raise RuntimeError(
+            raise EngineError(
                 f"QuadWild crashed (exit code {self.process.returncode}). "
                 f"Blender is unaffected. Log: {self.log_path}") from None
         if "error" in result:
-            raise RuntimeError(f"{result['error']}. Log: {self.log_path}")
+            raise EngineError(f"{result['error']}. Log: {self.log_path}")
         return result
 
     def cleanup(self):

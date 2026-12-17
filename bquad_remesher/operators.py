@@ -117,8 +117,8 @@ class BQUAD_OT_remesh(bpy.types.Operator):
                 result["output"], self._source, original.data.name + "_remesh")
         except (RuntimeError, OSError) as error:
             self._job.cleanup()
-            if (not self._source.preprocess and context.scene.bquad.preprocess is False
-                    and "crashed" in str(error)
+            if (not self._source.preprocess and not context.scene.bquad.preprocess
+                    and isinstance(error, process.EngineError)
                     and self._object_name not in self._retry_with_preprocess):
                 # QuadWild can fall over on a raw mesh. Its own preprocessing
                 # cleans the triangles up, so try again with it.
