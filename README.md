@@ -89,8 +89,11 @@ The panel keeps the everyday controls on top and the rest in folding sections.
 ## Limits
 - Selected Faces Only: shape keys are not kept, symmetry is ignored, and a
   selection whose border touches itself at a point is not joined cleanly.
-- The quad count is approximate. Sharp edges set a floor: a detailed model may
-  not go as low as requested with Detect Edges on.
+- The quad count is approximate. Detailed models with many folds and open
+  borders (Suzanne, for example, will not go below about 1,600 quads) have a
+  floor set by how many patches the engine finds, and sharp edges raise it
+  further. Ask for a higher count, or use Adapt to Curvature, if the result is
+  not what you wanted.
 - Symmetry keeps the **positive** side of each axis.
 - Freeze Border adds a ring of faces along each border. Some are triangles,
   more of them the more the old and new point counts differ. It is not available
