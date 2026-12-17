@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.0.25
+- The Remesh button no longer stays greyed out if Blender drops a running
+  remesh (loading another file, for example)
 - With Preprocess off, a mesh that stops QuadWild (a many-sided cone, for
   example) is tried again once with Preprocess on instead of failing
 - Keep: Attributes copies custom per-point and per-face attributes (including

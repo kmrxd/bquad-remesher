@@ -84,4 +84,11 @@ while outcome in ({"PASS_THROUGH"}, {"RUNNING_MODAL"}):
 assert outcome == {"FINISHED"}, (outcome, reports)
 assert len([o for o in bpy.data.objects if o.name.endswith("_remesh")]) == 2
 assert len(bpy.context.selected_objects) == 2 and not Operator._running
+# A loop Blender dropped must not leave the button greyed out for good.
+bpy.ops.mesh.primitive_cube_add()
+Operator._running, Operator._tick = True, time.monotonic()
+assert not Operator.poll(bpy.context)
+Operator._tick = time.monotonic() - 60
+assert Operator.poll(bpy.context)
+Operator._running = False
 print("MODAL OK", sorted({s for s in status if s}))

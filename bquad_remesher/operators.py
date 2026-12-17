@@ -7,6 +7,9 @@ import bpy
 from . import guides, mesh_io, partial, process, rest, transfer
 
 
+STALE = 15.0  # seconds without a modal tick before the button is released
+
+
 class BQUAD_OT_remesh(bpy.types.Operator):
     """Rebuild the selected meshes with clean quads. Press Esc to cancel"""
     bl_idname = "bquad.remesh"
@@ -14,11 +17,18 @@ class BQUAD_OT_remesh(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
 
     _running = False
+    _tick = 0.0  # when the modal loop last ran
+
+    @classmethod
+    def _busy(cls):
+        # A modal loop that Blender dropped (loading another file, say) would
+        # otherwise leave the button greyed out for good.
+        return cls._running and time.monotonic() - cls._tick < STALE
 
     @classmethod
     def poll(cls, context):
         obj = context.active_object
-        return (not cls._running and context.mode in {"OBJECT", "EDIT_MESH"}
+        return (not cls._busy() and context.mode in {"OBJECT", "EDIT_MESH"}
                 and obj is not None and obj.type == "MESH")
 
     def _fill_queue(self, context):
@@ -202,6 +212,7 @@ class BQUAD_OT_remesh(bpy.types.Operator):
         self._timer = manager.event_timer_add(0.25, window=context.window)
         manager.modal_handler_add(self)
         type(self)._running = True
+        type(self)._tick = time.monotonic()
         return {"RUNNING_MODAL"}
 
     def modal(self, context, event):
@@ -211,6 +222,7 @@ class BQUAD_OT_remesh(bpy.types.Operator):
             return {"CANCELLED"}
         if event.type != "TIMER":
             return {"PASS_THROUGH"}
+        type(self)._tick = time.monotonic()
         if self._job.running():
             if self._job.timed_out():
                 self.cancel(context)
@@ -225,7 +237,9 @@ class BQUAD_OT_remesh(bpy.types.Operator):
                 "BQuad Remesher: done, switch to Object Mode to add the result")
             return {"PASS_THROUGH"}
         self._finish(context)
-        if self._begin_next(context):
+        started = self._begin_next(context)
+        type(self)._tick = time.monotonic()
+        if started:
             return {"RUNNING_MODAL"}
         self._end_modal(context)
         self._select_made(context)
