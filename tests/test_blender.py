@@ -413,6 +413,20 @@ class RemeshTest(unittest.TestCase):
             if abs(v.co.z) > 0.2:
                 self.assertEqual(d.value > 0.5, v.co.z > 0)
 
+    def test_multires_is_remeshed_at_its_viewport_level(self):
+        bpy.ops.mesh.primitive_cube_add()
+        obj = bpy.context.active_object
+        obj.modifiers.new("Multires", "MULTIRES")
+        for _ in range(3):
+            bpy.ops.object.multires_subdivide(modifier="Multires", mode="CATMULL_CLARK")
+        self.settings.target_faces = 600
+        result = self.remesh()
+        self.assertFalse(result.modifiers)
+        # A smoothed cube is rounder than the base cube: its corners are pulled in.
+        corner = max(v.co.length for v in result.data.vertices)
+        self.assertLess(corner, 1.55)
+        self.assertGreater(len(result.data.polygons), 300)
+
     def test_group_borders_are_followed(self):
         for detect_edges in (True, False):
             with self.subTest(detect_edges=detect_edges):
