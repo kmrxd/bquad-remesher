@@ -149,8 +149,16 @@ class BQUAD_OT_remesh(bpy.types.Operator):
             self.report({"WARNING"}, f"Made {count} faces; {self._source.folded} "
                         "may be folded. Check the result or change the quad count")
         elif count > self._target * 1.25:
+            settings = context.scene.bquad
+            if settings.radial_count > 1:
+                advice = "Radial symmetry needs patches in every segment: use fewer " \
+                         "segments or raise the quad count"
+            elif settings.use_sharp:
+                advice = "Try turning off Detect Edges"
+            else:
+                advice = "Raise the quad count"
             self.report({"WARNING"}, f"Made {count} quads; this shape could not go "
-                        "as low as requested. Try turning off Detect Edges")
+                        f"as low as requested. {advice}")
         else:
             self.report({"INFO"}, f"Made {count} faces")
         return {"FINISHED"}
