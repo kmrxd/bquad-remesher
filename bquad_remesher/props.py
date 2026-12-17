@@ -104,7 +104,9 @@ class BQUAD_Settings(PropertyGroup):
     smooth: BoolProperty(
         name="Smooth Result", default=True,
         description="Relax the quads after building them")
-    hide_original: BoolProperty(name="Hide Original", default=True)
+    hide_original: BoolProperty(
+        name="Hide Original", default=True,
+        description="Hide the source object once the remesh is made; it is never changed or deleted")
     time_limit: IntProperty(
         name="Time Limit", default=600, min=10,
         description="Stop the remesh after this many seconds")
