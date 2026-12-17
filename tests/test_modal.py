@@ -84,6 +84,21 @@ while outcome in ({"PASS_THROUGH"}, {"RUNNING_MODAL"}):
 assert outcome == {"FINISHED"}, (outcome, reports)
 assert len([o for o in bpy.data.objects if o.name.endswith("_remesh")]) == 2
 assert len(bpy.context.selected_objects) == 2 and not Operator._running
+# Renaming or unlinking the original while it runs does not lose the result.
+for change in (lambda o: setattr(o, "name", "renamed"),
+               lambda o: bpy.context.scene.collection.objects.unlink(o)):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3)
+    original = bpy.context.active_object
+    operator, context = start()
+    change(original)
+    outcome = {"PASS_THROUGH"}
+    while outcome == {"PASS_THROUGH"}:
+        time.sleep(0.2)
+        outcome = operator.modal(context, event("TIMER"))
+    assert outcome == {"FINISHED"}, (outcome, reports)
+    assert [o for o in bpy.data.objects if o.name.endswith("_remesh")]
+
 # A loop Blender dropped must not leave the button greyed out for good.
 bpy.ops.mesh.primitive_cube_add()
 Operator._running, Operator._tick = True, time.monotonic()

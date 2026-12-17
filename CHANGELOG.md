@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.0.25
+- Renaming or unlinking the original while a remesh runs no longer loses the
+  result
 - The Remesh button no longer stays greyed out if Blender drops a running
   remesh (loading another file, for example)
 - With Preprocess off, a mesh that stops QuadWild (a many-sided cone, for

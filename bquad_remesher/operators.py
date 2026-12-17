@@ -102,7 +102,8 @@ class BQUAD_OT_remesh(bpy.types.Operator):
         found, used = self._source.strokes
         if found and not used:
             self.report({"WARNING"}, "No guide stroke lies on this mesh")
-        self._object_name = obj.name
+        self._object_name = obj.name  # for the retry queue
+        self._object_uid = obj.session_uid  # survives a rename
         self._target = settings.target_faces
         return True
 
@@ -120,7 +121,8 @@ class BQUAD_OT_remesh(bpy.types.Operator):
     def _finish(self, context):
         try:
             result = self._job.result()
-            original = bpy.data.objects.get(self._object_name)
+            original = next((o for o in bpy.data.objects
+                             if o.session_uid == self._object_uid), None)
             if original is None:
                 raise RuntimeError("The original object was removed during the remesh")
             mesh = mesh_io.build_mesh(
@@ -283,7 +285,10 @@ def _add_object(context, original, mesh, source, joined=False):
         result.select_set(True)
         context.view_layer.objects.active = result
     if context.scene.bquad.hide_original:
-        original.hide_set(True)
+        try:
+            original.hide_set(True)
+        except RuntimeError:
+            pass  # not in this view layer any more
     return result
 
 
