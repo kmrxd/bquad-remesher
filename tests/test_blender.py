@@ -427,6 +427,18 @@ class RemeshTest(unittest.TestCase):
         self.assertLess(corner, 1.55)
         self.assertGreater(len(result.data.polygons), 300)
 
+    def test_a_result_can_be_remeshed_again(self):
+        bpy.ops.mesh.primitive_torus_add(major_segments=48, minor_segments=24)
+        self.settings.target_faces = 1200
+        first = self.remesh()
+        self.assertEqual(stats(first)["sides"], {4})
+        self.settings.target_faces = 400
+        second = self.remesh()
+        s = stats(second)
+        self.assertEqual((s["open"], s["nonmanifold"]), (0, 0))
+        self.assertEqual(s["sides"], {4})
+        self.assertLess(len(second.data.polygons), 700)
+
     def test_group_borders_are_followed(self):
         for detect_edges in (True, False):
             with self.subTest(detect_edges=detect_edges):
