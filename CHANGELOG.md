@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.0.25
+- Freeze Border no longer triggers a false "may be folded" warning for the
+  thin triangles along the border
 - Renaming or unlinking the original while a remesh runs no longer loses the
   result
 - The Remesh button no longer stays greyed out if Blender drops a running

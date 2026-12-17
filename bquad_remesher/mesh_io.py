@@ -412,6 +412,10 @@ def _folded_faces(bm, tree):
     bm.normal_update()
     folded = []
     for face in bm.faces:
+        # The slivers Freeze Border stitches along a border have no reliable
+        # normal, and nothing to fix by moving points that are held in place.
+        if len(face.verts) == 3 and any(v.is_boundary for v in face.verts):
+            continue
         normal = tree.find_nearest(face.calc_center_median())[1]
         if normal is not None and face.normal.dot(normal) < -0.5:
             folded.append(face)
