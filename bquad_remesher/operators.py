@@ -170,7 +170,7 @@ class BQUAD_OT_remesh(bpy.types.Operator):
             elif settings.use_sharp:
                 advice = "Try turning off Detect Edges"
             else:
-                advice = "Raise the quad count"
+                advice = "Raise the quad count, or simplify the model first (Decimate)"
             self.report({"WARNING"}, f"Made {count} quads; this shape could not go "
                         f"as low as requested. {advice}")
         else:
