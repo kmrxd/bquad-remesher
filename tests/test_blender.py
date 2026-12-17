@@ -398,6 +398,21 @@ class RemeshTest(unittest.TestCase):
         values = {d.value for d in result.attributes[".sculpt_face_set"].data}
         self.assertEqual(values, {1, 2})
 
+    def test_sculpt_mask_is_kept_from_sculpt_mode(self):
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
+        obj = bpy.context.active_object
+        mask = obj.data.attributes.new(".sculpt_mask", "FLOAT", "POINT")
+        for i, v in enumerate(obj.data.vertices):
+            mask.data[i].value = float(v.co.z > 0)
+        bpy.ops.object.mode_set(mode="SCULPT")
+        result = self.remesh()
+        values = [d.value for d in result.data.attributes[".sculpt_mask"].data]
+        self.assertTrue(any(v > 0.9 for v in values))
+        self.assertTrue(any(v < 0.1 for v in values))
+        for v, d in zip(result.data.vertices, result.data.attributes[".sculpt_mask"].data):
+            if abs(v.co.z) > 0.2:
+                self.assertEqual(d.value > 0.5, v.co.z > 0)
+
     def test_group_borders_are_followed(self):
         for detect_edges in (True, False):
             with self.subTest(detect_edges=detect_edges):
