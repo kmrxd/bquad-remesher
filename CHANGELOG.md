@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.0.25
+- With Preprocess off, a mesh that stops QuadWild (a many-sided cone, for
+  example) is tried again once with Preprocess on instead of failing
 - Keep: Attributes copies custom per-point and per-face attributes (including
   the sculpt mask) to the result
 - Detect Edges also follows edges with a crease of 0.5 or more

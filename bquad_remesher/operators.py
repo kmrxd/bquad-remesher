@@ -31,6 +31,7 @@ class BQUAD_OT_remesh(bpy.types.Operator):
                   if o.type == "MESH" and o is not active]
         self._queue = [active.name] + [o.name for o in others]
         self._made = []
+        self._retry_with_preprocess = set()
 
     def _begin_next(self, context):
         """Start the next object that can be remeshed. False when none is left."""
@@ -57,6 +58,8 @@ class BQUAD_OT_remesh(bpy.types.Operator):
                         + ", ".join(missing))
             return False
         settings = context.scene.bquad
+        if obj.name in self._retry_with_preprocess:
+            settings = partial.Overrides(settings, preprocess=True)
         self._others = None
         work = obj
         faces = partial.selected(obj) if settings.only_selected else None
@@ -113,6 +116,17 @@ class BQUAD_OT_remesh(bpy.types.Operator):
             mesh = mesh_io.build_mesh(
                 result["output"], self._source, original.data.name + "_remesh")
         except (RuntimeError, OSError) as error:
+            self._job.cleanup()
+            if (not self._source.preprocess and context.scene.bquad.preprocess is False
+                    and "crashed" in str(error)
+                    and self._object_name not in self._retry_with_preprocess):
+                # QuadWild can fall over on a raw mesh. Its own preprocessing
+                # cleans the triangles up, so try again with it.
+                self._retry_with_preprocess.add(self._object_name)
+                self._queue.insert(0, self._object_name)
+                self.report({"INFO"}, "QuadWild stopped on the raw mesh, "
+                            "trying again with Preprocess on")
+                return {"CANCELLED"}
             self.report({"ERROR"}, str(error))
             return {"CANCELLED"}
         count = len(mesh.polygons)  # of the remeshed part

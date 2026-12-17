@@ -207,6 +207,15 @@ class RemeshTest(unittest.TestCase):
         for name in made:
             self.assertEqual(stats(bpy.data.objects[name])["sides"] & {5, 6}, set())
 
+    def test_crash_without_preprocess_is_retried(self):
+        # A 48-sided cone with Preprocess off used to stop QuadWild.
+        bpy.ops.mesh.primitive_cone_add(vertices=48)
+        self.settings.preprocess = False
+        self.settings.target_faces = 300
+        result = self.remesh()
+        s = stats(result)
+        self.assertEqual((s["open"], s["nonmanifold"]), (0, 0))
+
     def test_odd_inputs(self):
         # Stray geometry, flipped or uneven scale, a scaled parent and hidden
         # faces must all give a clean closed mesh the size of the original.
