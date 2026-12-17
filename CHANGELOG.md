@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.0.25
+- Remesh now works from Sculpt Mode and Vertex/Texture Paint (it switches to
+  Object Mode first, keeping the sculpt)
 - Freeze Border no longer triggers a false "may be folded" warning for the
   thin triangles along the border
 - Renaming or unlinking the original while a remesh runs no longer loses the

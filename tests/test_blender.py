@@ -176,6 +176,19 @@ class RemeshTest(unittest.TestCase):
         self.assertEqual((s["open"], s["nonmanifold"]), (0, 0))
         self.assertEqual(result.name, "Icosphere_remesh")
 
+    def test_remesh_straight_from_sculpt_mode(self):
+        for mode, name in (("SCULPT", "SCULPT"), ("VERTEX_PAINT", "PAINT_VERTEX")):
+            with self.subTest(mode=mode):
+                self.setUp()
+                bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4)
+                bpy.ops.object.mode_set(mode=mode)
+                self.assertEqual(bpy.context.mode, name)
+                self.settings.target_faces = 500
+                result = self.remesh()
+                self.assertEqual(bpy.context.mode, "OBJECT")
+                s = stats(result)
+                self.assertEqual((s["open"], s["nonmanifold"]), (0, 0))
+
     def test_selected_faces_needs_a_selection(self):
         bpy.ops.mesh.primitive_cube_add()
         for polygon in bpy.context.active_object.data.polygons:
