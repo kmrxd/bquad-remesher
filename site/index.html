@@ -56,6 +56,7 @@ section{border-top:1px solid #2f2545;padding:72px 0}
 .c b{display:block;font-size:19px;margin-bottom:10px}
 .c p{color:#b4a8cc;line-height:1.55}
 .n{width:40px;height:40px;border-radius:50%;border:2px solid #b98cff;color:#b98cff;display:flex;align-items:center;justify-content:center;font-weight:700;margin-bottom:18px}
+#news .stamp{margin:-6px 0 18px;font-size:15px;color:#8d80a8}
 #notes ul{background:#1e172e;border-radius:12px;padding:28px 28px 28px 48px;color:#b4a8cc;line-height:1.7}
 #notes h3{margin:18px 0 8px;font-size:18px}
 .support{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:24px;background:#1e172e;border-radius:14px;padding:40px 44px;margin-bottom:56px}
@@ -83,7 +84,7 @@ footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;border
     <p class="sub">A free, open-source addon for Blender 5.0 and newer. It rebuilds dense or messy geometry as a clean, quad-based mesh with the quad count you choose.</p>
     <a class="btn" id="download" href="https://github.com/kmrxd/bquad-remesher/releases/latest">Download</a>
     <div class="alt" id="others"></div>
-    <div class="meta"><span id="version">Latest release</span> &nbsp;·&nbsp; GPL-3.0</div>
+    <div class="meta"><span id="version">Latest release</span> &nbsp;·&nbsp; GPL-3.0<br><span id="released"></span></div>
   </div>
   <div class="fig">
     <img src="hero.png" alt="A 3D shape, shown as uneven triangles on the left and as clean quads on the right">
@@ -107,6 +108,7 @@ footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;border
 
 <section id="news" hidden>
   <h2>What's new</h2>
+  <p class="stamp" id="newsversion"></p>
   <div id="notes"></div>
 </section>
 
@@ -140,6 +142,12 @@ function showDownloads(release) {
     asset: release.assets.find(a => a.name.endsWith(`-${id}.zip`)),
   }));
   document.getElementById("version").textContent = `Latest release ${release.tag_name}`;
+  const when = release.published_at ? new Date(release.published_at) : null;
+  const date = when && !isNaN(when)
+    ? when.toLocaleDateString("en-GB", {day: "numeric", month: "long", year: "numeric"}) : "";
+  if (date) document.getElementById("released").textContent = `Released ${date}`;
+  document.getElementById("newsversion").textContent =
+    date ? `${release.tag_name} · ${date}` : release.tag_name;
   const main = files.find(f => f.id === mine);
   const button = document.getElementById("download");
   if (main && main.asset) {
