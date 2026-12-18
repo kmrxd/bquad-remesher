@@ -144,7 +144,7 @@ function showDownloads(release) {
   document.getElementById("version").textContent = `Latest release ${release.tag_name}`;
   const when = release.published_at ? new Date(release.published_at) : null;
   const date = when && !isNaN(when)
-    ? when.toLocaleDateString("en-GB", {day: "numeric", month: "long", year: "numeric"}) : "";
+    ? when.toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"}) : "";
   if (date) document.getElementById("released").textContent = `Released ${date}`;
   document.getElementById("newsversion").textContent =
     date ? `${release.tag_name} · ${date}` : release.tag_name;
