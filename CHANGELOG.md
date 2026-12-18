@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.26
+- The tiny holes the engine sometimes leaves at sharp corners (for example on a
+  cube with a hole through it) are now closed, so a closed model stays closed
+
 ## 0.0.25
 - A faceted model that cannot go as low as the quad count asked for (Suzanne
   stopped at about 1,600 for 300) is now tried again on a smoothed copy of the

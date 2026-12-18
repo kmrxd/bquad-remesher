@@ -426,6 +426,35 @@ def read_obj(path):
     return verts, faces
 
 
+def _close_slits(bm):
+    """Fill the tiny holes the engine leaves at some sharp corners.
+
+    They are loops of three to six edges, each far shorter than a normal one,
+    where a degenerate face was dropped. Real borders are longer than this.
+    """
+    edges = [e for e in bm.edges if e.is_boundary]
+    if not edges or len(edges) == len(bm.edges):
+        return
+    typical = sum(e.calc_length() for e in bm.edges) / len(bm.edges)
+    seen = set()
+    for start in edges:
+        if start in seen:
+            continue
+        loop, stack = [], [start]
+        while stack and len(loop) <= 6:
+            edge = stack.pop()
+            if edge in seen:
+                continue
+            seen.add(edge)
+            loop.append(edge)
+            for vert in edge.verts:
+                stack += [e for e in vert.link_edges if e.is_boundary and e not in seen]
+        if stack or len(loop) > 6:
+            continue
+        if sum(e.calc_length() for e in loop) < 2.0 * typical:
+            bmesh.ops.holes_fill(bm, edges=loop, sides=len(loop))
+
+
 def build_mesh(path, source, name):
     """Create a Blender mesh from the worker's output, in object coordinates."""
     verts, faces = read_obj(path)
@@ -437,6 +466,7 @@ def build_mesh(path, source, name):
                 bm.faces.new([made[i] for i in face])
             except ValueError:
                 pass  # repeated face or vertex
+        _close_slits(bm)
         # Still in working coordinates here, like source.tree.
         if source.exact is not None:
             for vert in bm.verts:

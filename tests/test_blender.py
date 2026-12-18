@@ -461,6 +461,25 @@ class RemeshTest(unittest.TestCase):
         self.assertEqual(len(names), 2)  # the original and one result
         self.assertEqual(len([m for m in bpy.data.meshes if m.users == 0]), 0)
 
+    def test_cube_with_a_hole_stays_watertight(self):
+        # The engine leaves a tiny degenerate hole at some sharp corners.
+        bpy.ops.mesh.primitive_cube_add(size=2)
+        cube = bpy.context.active_object
+        bpy.ops.mesh.primitive_cylinder_add(radius=0.5, depth=3, vertices=48)
+        cylinder = bpy.context.active_object
+        boolean = cube.modifiers.new("hole", "BOOLEAN")
+        boolean.object = cylinder
+        boolean.operation = "DIFFERENCE"
+        bpy.context.view_layer.objects.active = cube
+        bpy.ops.object.modifier_apply(modifier="hole")
+        bpy.data.objects.remove(cylinder)
+        bpy.ops.object.select_all(action="DESELECT")
+        cube.select_set(True)
+        bpy.context.view_layer.objects.active = cube
+        self.settings.target_faces = 600
+        s = stats(self.remesh())
+        self.assertEqual((s["open"], s["nonmanifold"]), (0, 0))
+
     def test_group_borders_are_followed(self):
         for detect_edges in (True, False):
             with self.subTest(detect_edges=detect_edges):
