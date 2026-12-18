@@ -185,7 +185,10 @@ class RemeshTest(unittest.TestCase):
                 self.assertEqual(bpy.context.mode, name)
                 self.settings.target_faces = 500
                 result = self.remesh()
-                self.assertEqual(bpy.context.mode, "OBJECT")
+                # Back in the mode it started in, now on the result.
+                self.assertEqual(bpy.context.mode, name)
+                self.assertIs(bpy.context.active_object, result)
+                bpy.ops.object.mode_set(mode="OBJECT")
                 s = stats(result)
                 self.assertEqual((s["open"], s["nonmanifold"]), (0, 0))
 

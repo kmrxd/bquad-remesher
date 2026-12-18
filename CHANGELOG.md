@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.1.0
+- Remesh from Sculpt Mode or a paint mode takes you back into that mode, on the
+  result
 - The tiny holes the engine sometimes leaves at sharp corners (for example on a
   cube with a hole through it) are now closed, so a closed model stays closed
 

@@ -10,6 +10,9 @@ from . import guides, mesh_io, partial, process, rest, transfer
 # Modes the button works in. It leaves them for Object Mode first, which writes
 # the edited mesh, a sculpt and the selection back to the object.
 MODES = {"OBJECT", "EDIT_MESH", "SCULPT", "PAINT_VERTEX", "PAINT_TEXTURE"}
+# The mode_set names of the modes the button takes you back to afterwards.
+RETURN_MODES = {"SCULPT": "SCULPT", "PAINT_VERTEX": "VERTEX_PAINT",
+                "PAINT_TEXTURE": "TEXTURE_PAINT"}
 STALE = 15.0  # seconds without a modal tick before the button is released
 
 
@@ -36,6 +39,7 @@ class BQUAD_OT_remesh(bpy.types.Operator):
 
     def _fill_queue(self, context):
         """The active mesh first, then the other selected meshes."""
+        self._mode = context.mode
         if context.mode != "OBJECT":
             bpy.ops.object.mode_set(mode="OBJECT")
         active = context.active_object
@@ -58,6 +62,16 @@ class BQUAD_OT_remesh(bpy.types.Operator):
             if kept is not None:
                 bpy.data.meshes.remove(kept[0])  # a retry that could not start
         return False
+
+    def _restore_mode(self, context):
+        """Go back into Sculpt or a paint mode, on the result (or the original)."""
+        mode = RETURN_MODES.get(self._mode)
+        obj = context.active_object
+        if mode and obj is not None and obj.type == "MESH":
+            try:
+                bpy.ops.object.mode_set(mode=mode)
+            except RuntimeError:
+                pass  # stay in Object Mode
 
     def _select_made(self, context):
         made = [bpy.data.objects.get(n) for n in self._made]
@@ -263,6 +277,7 @@ class BQUAD_OT_remesh(bpy.types.Operator):
                 time.sleep(0.1)
             self._finish(context)
         self._select_made(context)
+        self._restore_mode(context)
         return {"FINISHED"} if self._made else {"CANCELLED"}
 
     def invoke(self, context, event):
@@ -306,6 +321,7 @@ class BQUAD_OT_remesh(bpy.types.Operator):
             return {"RUNNING_MODAL"}
         self._end_modal(context)
         self._select_made(context)
+        self._restore_mode(context)
         return {"FINISHED"} if self._made else {"CANCELLED"}
 
     def cancel(self, context):
@@ -315,6 +331,7 @@ class BQUAD_OT_remesh(bpy.types.Operator):
             partial.remove(self._others)
             self._others = None
         self._end_modal(context)
+        self._restore_mode(context)
 
     def _end_modal(self, context):
         context.window_manager.event_timer_remove(self._timer)

@@ -32,13 +32,15 @@ All four projects are GPL; see `THIRD_PARTY.md`.
 Select a mesh and press **Remesh**. The result is a new object;
 the original is hidden, not deleted. `Esc` cancels. With several meshes selected,
 each is remeshed in turn with the same settings, the active one first.
+Remesh works from Object, Edit, Sculpt and Paint modes; from Sculpt or a paint
+mode it puts you back in that mode on the result.
 
 The panel keeps the everyday controls on top and the rest in folding sections.
 
 | Setting | What it does |
 |---|---|
 | Quad Count | Approximate target. Half / Same / Double set it from the active mesh |
-| Selected Faces Only | Remeshes only the faces selected in Edit Mode (press Remesh right there, or leave Edit Mode first). Remesh also works straight from Sculpt Mode and joins the result to the rest, which is left as it was. Quad Count is then for the selection |
+| Selected Faces Only | Remeshes only the faces selected in Edit Mode (press Remesh right there, or leave Edit Mode first). It joins the result to the rest, which is left as it was. Quad Count is then for the selection |
 | Adapt to Curvature | 0 gives quads of even size. Higher gives smaller quads where the surface curves and larger ones where it is flat |
 | Smooth Result | Relaxes the quads |
 | Hide Original | Hides the source object after remeshing |
