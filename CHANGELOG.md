@@ -3,7 +3,8 @@
 ## 0.0.25
 - A faceted model that cannot go as low as the quad count asked for (Suzanne
   stopped at about 1,600 for 300) is now tried again on a smoothed copy of the
-  input, and the result is put back on the original surface
+  input, and the result is put back on the original surface. The first result
+  is kept unless the retry is clearly better
 - Remesh now works from Sculpt Mode and Vertex/Texture Paint (it switches to
   Object Mode first, keeping the sculpt)
 - Freeze Border no longer triggers a false "may be folded" warning for the
