@@ -500,7 +500,8 @@ def _unfold(bm, source, passes=30):
     surface. Points on open borders or feature lines stay put where possible.
     Returns how many faces are still folded.
     """
-    folded = _folded_faces(bm, source.tree)
+    tree = source.exact or source.tree  # the real surface, if the input was softened
+    folded = _folded_faces(bm, tree)
     for attempt in range(passes):
         if not folded:
             break
@@ -511,10 +512,10 @@ def _unfold(bm, source, passes=30):
         for vert in (free if free and attempt < passes // 2 else verts):
             around = [e.other_vert(vert).co for e in vert.link_edges]
             target = sum(around, Vector()) / len(around)
-            point = source.tree.find_nearest(vert.co.lerp(target, 0.7))[0]
+            point = tree.find_nearest(vert.co.lerp(target, 0.7))[0]
             if point is not None:
                 vert.co = point
-        folded = _folded_faces(bm, source.tree)
+        folded = _folded_faces(bm, tree)
     return len(folded)
 
 
