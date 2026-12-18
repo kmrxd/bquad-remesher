@@ -166,6 +166,9 @@ class BQUAD_OT_remesh(bpy.types.Operator):
                 bpy.data.meshes.remove(first_mesh)
                 mesh.name = original.data.name + "_remesh"
             else:
+                self.report({"INFO"}, f"The smoothed retry made {count} quads with "
+                            f"{self._source.folded} folded, not better than "
+                            f"{first_count} with {first_source.folded}; kept the first")
                 bpy.data.meshes.remove(mesh)
                 mesh, self._source, count = first_mesh, first_source, first_count
         elif self._too_many(context, count):
