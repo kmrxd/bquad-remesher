@@ -36,7 +36,7 @@ jobs:
           import json, os
           systems = [("ubuntu-22.04", "ubuntu-latest", "linux-x64"),
                      ("windows-2022", "windows-latest", "windows-x64"),
-                     ("macos-14", "macos-14", "macos-arm64")]
+                     ("macos-15", "macos-15", "macos-arm64")]
           if os.environ.get("SKIP_MAC") == "true":
               systems = systems[:2]
           builds = [{"os": b, "platform": p} for b, _, p in systems]
