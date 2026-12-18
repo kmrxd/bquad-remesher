@@ -44,6 +44,8 @@ class BQUAD_OT_remesh(bpy.types.Operator):
         self._queue = [active.name] + [o.name for o in others]
         self._made = []
         self._retry_with_preprocess = set()
+        self._soften = set()  # objects redone on a softened copy
+        self._first_count = {}
 
     def _begin_next(self, context):
         """Start the next object that can be remeshed. False when none is left."""
@@ -70,8 +72,13 @@ class BQUAD_OT_remesh(bpy.types.Operator):
                         + ", ".join(missing))
             return False
         settings = context.scene.bquad
+        changes = {}
         if obj.name in self._retry_with_preprocess:
-            settings = partial.Overrides(settings, preprocess=True)
+            changes["preprocess"] = True
+        if obj.name in self._soften:
+            changes["soften"] = True
+        if changes:
+            settings = partial.Overrides(settings, **changes)
         self._others = None
         work = obj
         faces = partial.selected(obj) if settings.only_selected else None
@@ -144,6 +151,17 @@ class BQUAD_OT_remesh(bpy.types.Operator):
             self.report({"ERROR"}, str(error))
             return {"CANCELLED"}
         count = len(mesh.polygons)  # of the remeshed part
+        if self._too_many(context, count):
+            # A faceted model sets a floor on the quad count. Rounding it off
+            # often lets the engine go lower, so try again on a smoothed copy.
+            bpy.data.meshes.remove(mesh)
+            self._job.cleanup()
+            self._soften.add(self._object_name)
+            self._first_count[self._object_name] = count
+            self._queue.insert(0, self._object_name)
+            self.report({"INFO"}, f"Made {count} quads, more than asked for: "
+                        "trying again with the input smoothed")
+            return {"CANCELLED"}
         try:
             if self._others is not None:
                 mesh = self._join(original, mesh)
@@ -170,12 +188,21 @@ class BQUAD_OT_remesh(bpy.types.Operator):
             elif settings.use_sharp:
                 advice = "Try turning off Detect Edges"
             else:
-                advice = "Raise the quad count, or simplify the model first (Decimate)"
+                advice = "Raise the quad count, or simplify the model first"
             self.report({"WARNING"}, f"Made {count} quads; this shape could not go "
                         f"as low as requested. {advice}")
         else:
             self.report({"INFO"}, f"Made {count} faces")
         return {"FINISHED"}
+
+    def _too_many(self, context, count):
+        settings = context.scene.bquad
+        return (count > self._target * 1.25
+                and self._object_name not in self._soften
+                and self._source.symmetry.copies == 1
+                and settings.radial_count == 1
+                and not self._source.size_file
+                and not any(self._source.strokes))
 
     def _join(self, original, mesh):
         """Weld the remeshed selection to the faces that were left alone."""

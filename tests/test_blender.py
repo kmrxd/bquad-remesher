@@ -15,7 +15,7 @@ import unittest
 
 import bpy  # must come before bmesh when using the bpy module
 import bmesh
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Vector, bvhtree
 from mathutils.bvhtree import BVHTree
 from mathutils.geometry import intersect_point_line
 from mathutils.kdtree import KDTree
@@ -438,6 +438,23 @@ class RemeshTest(unittest.TestCase):
         self.assertEqual((s["open"], s["nonmanifold"]), (0, 0))
         self.assertEqual(s["sides"], {4})
         self.assertLess(len(second.data.polygons), 700)
+
+    def test_faceted_model_goes_lower_after_smoothing_retry(self):
+        bpy.ops.mesh.primitive_monkey_add()
+        source = bpy.context.active_object
+        self.settings.target_faces = 300
+        result = self.remesh()
+        s = stats(result)
+        # Suzanne alone gives about 1600; the smoothed retry gets well below.
+        self.assertLess(len(result.data.polygons), 1300)
+        self.assertEqual(s["sides"], {4})
+        self.assertEqual(s["nonmanifold"], 0)
+        bm = bmesh.new()
+        bm.from_mesh(source.data)
+        tree = bvhtree.BVHTree.FromBMesh(bm)
+        worst = max(tree.find_nearest(v.co)[3] for v in result.data.vertices)
+        bm.free()
+        self.assertLess(worst, 0.1)  # Suzanne is about 2.7 wide
 
     def test_group_borders_are_followed(self):
         for detect_edges in (True, False):

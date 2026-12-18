@@ -92,8 +92,9 @@ The panel keeps the everyday controls on top and the rest in folding sections.
 - The quad count is approximate. Detailed models with many folds and open
   borders (Suzanne, for example, will not go below about 1,600 quads) have a
   floor set by how many patches the engine finds, and sharp edges raise it
-  further. For a lower count, simplify the model first (for example with a
-  Decimate or Voxel Remesh).
+  further. When the result is far above the count asked for, the addon tries
+  once more on a smoothed copy of the input (which helps a lot on faceted
+  low-poly models); for a lower count still, simplify the model first.
 - Symmetry keeps the **positive** side of each axis.
 - Freeze Border adds a ring of faces along each border. Some are triangles,
   more of them the more the old and new point counts differ. It is not available

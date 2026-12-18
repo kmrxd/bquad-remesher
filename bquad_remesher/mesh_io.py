@@ -50,6 +50,7 @@ class Source:
         self.size_file = None  # per-point quad size, when it varies
         self.guide_file = None  # loose guide strokes, for the direction field
         self.borders = []  # open borders to keep point for point
+        self.exact = None  # BVH of the input before it was softened, if it was
 
     @property
     def reserved(self):
@@ -102,6 +103,10 @@ def prepare(obj, depsgraph, settings, workdir, strokes=()):
             vert.co = (vert.co - source.center) * source.factor
 
         bm.normal_update()
+        if getattr(settings, "soften", False) and not source.symmetry.normals:
+            source.exact = BVHTree.FromBMesh(bm)
+            _soften(bm)
+            bm.normal_update()
         _mark_features(bm, settings)
         # A mirrored result takes its borders from the kept side; freezing is
         # only offered without symmetry.
@@ -161,6 +166,67 @@ def prepare(obj, depsgraph, settings, workdir, strokes=()):
         bm.free()
         evaluated.to_mesh_clear()
     return source
+
+
+def _split_triangles(bm):
+    """Cut every face into quads around its centre, keeping materials and seams."""
+    middles = {}
+
+    def middle(a, b):
+        key = frozenset((a, b))
+        if key not in middles:
+            middles[key] = bm.verts.new((a.co + b.co) / 2)
+        return middles[key]
+
+    flags = {frozenset(e.verts): (e.seam, e.smooth) for e in bm.edges}
+    old = bm.faces[:]
+    for face in old:
+        verts = list(face.verts)
+        edges = [middle(verts[i - 1], verts[i]) for i in range(len(verts))]
+        centre = bm.verts.new(face.calc_center_median())
+        for i, vert in enumerate(verts):
+            try:
+                bm.faces.new((vert, edges[(i + 1) % len(verts)], centre,
+                              edges[i])).copy_from(face)
+            except ValueError:
+                pass  # repeated face
+    bmesh.ops.delete(bm, geom=old, context="FACES_ONLY")
+    bmesh.ops.delete(bm, geom=[e for e in bm.edges if not e.link_faces],
+                     context="EDGES")
+    for key, (seam, smooth) in flags.items():
+        a, b = key
+        mid = middles.get(key)
+        if mid is None:
+            continue
+        for end in (a, b):
+            edge = bm.edges.get((end, mid))
+            if edge is not None:
+                edge.seam, edge.smooth = seam, smooth
+
+
+def _soften(bm, rounds=6, levels=1):
+    """Round off the facets of a low-poly input.
+
+    The engine reads curvature from the faces, so a faceted model gives it
+    dozens of small patches however few quads were asked for. One simple
+    subdivision and a little smoothing take them away; the result is later
+    put back on the real surface. Borders and hard edges stay where they are.
+    """
+    for _ in range(levels):
+        _split_triangles(bm)
+    fixed = {v for v in bm.verts if v.is_boundary or not v.is_manifold}
+    for edge in bm.edges:
+        if edge.seam or not edge.smooth:
+            fixed.update(edge.verts)
+    free = [v for v in bm.verts if v not in fixed]
+    for _ in range(rounds):
+        moved = []
+        for vert in free:
+            around = [e.other_vert(vert).co for e in vert.link_edges]
+            if around:
+                moved.append((vert, vert.co.lerp(sum(around, Vector()) / len(around), 0.5)))
+        for vert, point in moved:
+            vert.co = point
 
 
 def _write_guides(bm, lines, source, settings, workdir):
@@ -372,6 +438,11 @@ def build_mesh(path, source, name):
             except ValueError:
                 pass  # repeated face or vertex
         # Still in working coordinates here, like source.tree.
+        if source.exact is not None:
+            for vert in bm.verts:
+                point = source.exact.find_nearest(vert.co)[0]
+                if point is not None:
+                    vert.co = point
         source.folded = _unfold(bm, source)
         if source.borders:
             freeze.apply(bm, source.borders, source.tree)
