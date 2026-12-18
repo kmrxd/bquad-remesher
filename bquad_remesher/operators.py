@@ -50,9 +50,13 @@ class BQUAD_OT_remesh(bpy.types.Operator):
     def _begin_next(self, context):
         """Start the next object that can be remeshed. False when none is left."""
         while self._queue:
-            obj = bpy.data.objects.get(self._queue.pop(0))
+            name = self._queue.pop(0)
+            obj = bpy.data.objects.get(name)
             if obj is not None and self._start(context, obj):
                 return True
+            kept = self._first.pop(name, None)
+            if kept is not None:
+                bpy.data.meshes.remove(kept[0])  # a retry that could not start
         return False
 
     def _select_made(self, context):
