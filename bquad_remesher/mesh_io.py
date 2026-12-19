@@ -466,7 +466,8 @@ def build_mesh(path, source, name):
                 bm.faces.new([made[i] for i in face])
             except ValueError:
                 pass  # repeated face or vertex
-        _close_slits(bm)
+        if not source.symmetry.normals:  # a mirror plane leaves real borders
+            _close_slits(bm)
         # Still in working coordinates here, like source.tree.
         if source.exact is not None:
             for vert in bm.verts:
