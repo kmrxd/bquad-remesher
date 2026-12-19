@@ -294,8 +294,8 @@ def _mark_features(bm, settings):
 def _drop_fragments(bm, marked):
     """Ignore short, broken creases found by angle.
 
-    A sculpt has many places, such as eyelids and lip corners, where a few
-    edges happen to be sharp. Every loose end of such a line makes the engine
+    A sculpt has many places, such as tight folds and small pinches, where a
+    few edges happen to be sharp. Every loose end of such a line makes the engine
     end it in a fan of squashed quads. Lines of a real hard edge close on
     themselves, or run a long way.
     """

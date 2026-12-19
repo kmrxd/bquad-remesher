@@ -92,7 +92,7 @@ The panel keeps the everyday controls on top and the rest in folding sections.
 - Selected Faces Only: shape keys are not kept, symmetry is ignored, and a
   selection whose border touches itself at a point is not joined cleanly.
 - The quad count is approximate. Detailed models with many folds and open
-  borders (Suzanne, for example, will not go below about 1,600 quads) have a
+  borders (a detailed low-poly model may not go below roughly a thousand quads) have a
   floor set by how many patches the engine finds, and sharp edges raise it
   further. When the result is far above the count asked for, the addon tries
   once more on a smoothed copy of the input (which helps a lot on faceted

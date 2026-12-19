@@ -103,7 +103,7 @@ class RemeshTest(unittest.TestCase):
         self.assertTrue(original.hide_get())
 
     def test_suzanne(self):
-        # Open mesh with separate eyes; one diagonal choice made it non-manifold.
+        # Open mesh with separate pieces; one diagonal choice made it non-manifold.
         for symmetric in (False, True):
             with self.subTest(symmetric=symmetric):
                 self.setUp()

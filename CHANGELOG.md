@@ -17,7 +17,7 @@
   cube with a hole through it) are now closed, so a closed model stays closed
 
 ## 0.0.25
-- A faceted model that cannot go as low as the quad count asked for (Suzanne
+- A faceted model that cannot go as low as the quad count asked for (one test model
   stopped at about 1,600 for 300) is now tried again on a smoothed copy of the
   input, and the result is put back on the original surface. The first result
   is kept unless the retry is clearly better
@@ -71,7 +71,7 @@
   they are, so a remeshed part still joins its neighbours
 
 ## 0.0.20
-- Fix: with Detect Edges on, sculpted eyelids, lip corners and the like could
+- Fix: with Detect Edges on, tight folds and pinches in a sculpt could
   turn into fans of squashed, overlapping quads. Short creases with loose ends
   are now ignored; marked sharp edges, seams and real hard edges are still kept
 
