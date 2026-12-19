@@ -10,7 +10,6 @@ Changes from that commit:
 
 - only the folders the two libraries are built from are copied (no viewers,
   test models or compiled files)
-- the direction field keeps to curvature on weaker bends (`curv_thr` 0.4 instead of 0.8 in `quadwild/functions.cpp`)
 - `quadwild/CMakeLists.txt` no longer adds the `viz_mesh_results` viewer
 
 One dependency is changed after download: `tools/build_native.py` removes the
