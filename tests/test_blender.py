@@ -815,7 +815,7 @@ class RemeshTest(unittest.TestCase):
         from bquad_remesher import ridges
         bm = bmesh.new()
         bmesh.ops.create_icosphere(bm, subdivisions=6, radius=1.0)
-        self.assertEqual(ridges.find(bm, 0.1), [])
+        self.assertEqual(ridges.find(bm, 0.1)[0], [])
         axis = Vector((0, 0, 1))
         for v in bm.verts:
             a = math.acos(max(-1.0, min(1.0, v.co.normalized().dot(axis))))
@@ -823,7 +823,8 @@ class RemeshTest(unittest.TestCase):
                 x = a / 0.75
                 v.co = v.co.normalized() * (1 - 0.32 * (1 - x * x) ** 1.5)
         bm.normal_update()
-        found = ridges.find(bm, 0.1)
+        found, power = ridges.find(bm, 0.1)
+        self.assertEqual(len(power), len(found))
         bm.free()
         self.assertGreater(len(found), 20)
         for start, end in found:

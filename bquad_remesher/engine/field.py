@@ -134,7 +134,8 @@ def steer(mesh_path, field_path, sharp_path, guide_path):
             points = np.concatenate([points, centre])
             tangents = np.concatenate([tangents, along])
         reaches = np.concatenate([reaches, np.full(len(centre), near_reach)])
-        weights = np.concatenate([weights, np.full(len(centre), guides.get("ridge_weight", 0.5))])
+        weights = np.concatenate([weights, guides.get("ridge_weight", 0.5)
+                                  * np.array(guides.get("ridge_power", np.ones(len(centre))))])
     if points is None:
         return 0
 

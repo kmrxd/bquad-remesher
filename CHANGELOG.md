@@ -1,7 +1,7 @@
 # Changelog
 
 ## 0.2.0
-- Soft rims, ridges and folds are found automatically from the surface curvature
+- Soft rims, ridges and folds are found automatically (stronger bends pull harder) from the surface curvature
   and edge loops are turned to run along them, instead of a straight grid cutting
   across (skipped on coarse models, where facets would look like ridges)
 - Adapt to Curvature now defaults to 0.5, so quads are smaller around curved detail

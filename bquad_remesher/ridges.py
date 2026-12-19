@@ -18,16 +18,17 @@ COARSE = 2.5       # skip when fewer input edges than this fit across a quad
 
 
 def find(bm, width):
-    """Short segments [start, end] along ridges, as nested lists of 3 floats."""
+    """Short segments [start, end] along ridges, as nested lists of 3 floats,
+    and how strongly each one bends (1 is just enough to count)."""
     bm.verts.ensure_lookup_table()
     bm.edges.ensure_lookup_table()
     count = len(bm.verts)
     if count < 8 or width <= 0:
-        return []
+        return [], [], []
     # A coarse model has facets, and every facet edge looks like a ridge.
     typical = sum(e.calc_length() for e in bm.edges) / len(bm.edges)
     if typical * COARSE > width:
-        return []
+        return [], []
     ends = np.empty((len(bm.edges), 2), dtype=np.int64)
     angle = np.zeros(len(bm.edges))
     for i, edge in enumerate(bm.edges):
@@ -83,7 +84,7 @@ def find(bm, width):
     norm = np.linalg.norm(along, axis=1)
     keep = (big * width > STRONG) & (big > ANISOTROPY * small) & (norm > 0.3)
     if not keep.any():
-        return []
+        return [], []
     index = np.flatnonzero(keep)
     if len(index) > MAX_SEEDS:
         index = index[:: len(index) // MAX_SEEDS + 1]
@@ -91,4 +92,5 @@ def find(bm, width):
     half = direction * (width * 0.4)
     first = coords[index] - half
     second = coords[index] + half
-    return np.stack([first, second], axis=1).tolist()
+    power = np.clip(big[index] * width / STRONG, 1.0, 4.0)
+    return np.stack([first, second], axis=1).tolist(), power.tolist()

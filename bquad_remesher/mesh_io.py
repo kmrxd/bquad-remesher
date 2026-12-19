@@ -241,7 +241,7 @@ def _width(bm, source, settings):
 def _write_ridges(bm, source, settings, workdir):
     """Add soft ridges found on the surface to the engine's guide file."""
     width = _width(bm, source, settings)
-    found = ridges.find(bm, width)
+    found, power = ridges.find(bm, width)
     if not found:
         return
     path = source.guide_file or os.path.join(workdir, "mesh.guides")
@@ -251,6 +251,7 @@ def _write_ridges(bm, source, settings, workdir):
         with open(path, encoding="utf-8") as handle:
             data = json.load(handle)
     data["ridges"] = found
+    data["ridge_power"] = power
     data["ridge_reach"] = 8.0 * width
     data["ridge_weight"] = 6.0
     with open(path, "w", encoding="utf-8") as handle:
