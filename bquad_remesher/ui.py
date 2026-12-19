@@ -137,7 +137,6 @@ class BQUAD_PT_edges(_Sub, bpy.types.Panel):
         sub = layout.column()
         sub.active = settings.use_sharp
         sub.prop(settings, "sharp_angle")
-        layout.prop(settings, "follow_ridges")
         row = layout.row()
         row.enabled = not (settings.symmetry_x or settings.symmetry_y
                            or settings.symmetry_z or settings.radial_count > 1

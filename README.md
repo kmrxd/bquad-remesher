@@ -79,7 +79,6 @@ The panel keeps the everyday controls on top and the rest in folding sections.
 | Setting | What it does |
 |---|---|
 | Detect Edges, Angle | Follows marked sharp edges, creased edges (crease 0.5 or more), seams and hard angles. Short broken creases, common on sculpts, are ignored |
-| Follow Ridges | Finds soft rims, ridges and folds from the surface curvature and turns edge loops to run along them. Needs a dense input (a coarse, faceted model is skipped) |
 | Freeze Border | Keeps the points of open borders exactly, so the result still joins its neighbours. Off by default |
 
 **Extra**

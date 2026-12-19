@@ -82,10 +82,6 @@ class BQUAD_Settings(PropertyGroup):
     guide_reach: FloatProperty(
         name="Reach", default=6.0, min=1.0, max=20.0,
         description="How far from a loose stroke the flow is turned, in quads")
-    follow_ridges: BoolProperty(
-        name="Follow Ridges", default=True,
-        description="Turn edge loops to run along soft ridges, rims and folds "
-                    "of the surface, not only along sharp edges")
     guides: PointerProperty(
         name="Guides", type=Collection,
         description="Curves in this collection are used as guide strokes")
