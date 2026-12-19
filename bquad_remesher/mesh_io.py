@@ -478,6 +478,8 @@ def build_mesh(path, source, name):
         if source.borders:
             freeze.apply(bm, source.borders, source.tree)
             source.folded = _unfold(bm, source)
+        if not source.symmetry.normals:  # the mirror seams must stay as they are
+            _relax_skewed(bm, source)
         for vert in bm.verts:
             vert.co = vert.co / source.factor + source.center
         bm.normal_update()
@@ -548,6 +550,58 @@ def _unfold(bm, source, passes=30):
                 vert.co = point
         folded = _folded_faces(bm, tree)
     return len(folded)
+
+
+def _skewed_faces(bm, low=35.0, high=145.0):
+    """Quads with a corner much sharper or flatter than a right angle."""
+    cos_low, cos_high = math.cos(math.radians(low)), math.cos(math.radians(high))
+    skewed = []
+    for face in bm.faces:
+        if len(face.verts) != 4:
+            continue
+        for corner in face.loops:
+            a = corner.link_loop_prev.vert.co - corner.vert.co
+            b = corner.link_loop_next.vert.co - corner.vert.co
+            if a.length < 1e-12 or b.length < 1e-12:
+                continue
+            cosine = a.dot(b) / (a.length * b.length)
+            if cosine > cos_low or cosine < cos_high:
+                skewed.append(face)
+                break
+    return skewed
+
+
+def _relax_skewed(bm, source, passes=8):
+    """Even out the worst quads by relaxing their points along the surface.
+
+    Only the points of badly skewed quads move, never border or feature
+    points. A point whose move folds a quad over is put back.
+    """
+    tree = source.exact or source.tree
+    for _ in range(passes):
+        skewed = _skewed_faces(bm)
+        if not skewed:
+            return
+        verts = {v for f in skewed for v in f.verts if not v.is_boundary
+                 and (source.creases.find(v.co)[2] or 1.0) > 0.004}
+        if not verts:
+            return
+        folded_before = set(_folded_faces(bm, tree))
+        before = {v: v.co.copy() for v in verts}
+        for vert in verts:
+            around = [e.other_vert(vert).co for e in vert.link_edges]
+            point = tree.find_nearest(
+                vert.co.lerp(sum(around, Vector()) / len(around), 0.5))[0]
+            if point is not None:
+                vert.co = point
+        for face in set(_folded_faces(bm, tree)) - folded_before:
+            for vert in face.verts:
+                if vert in before:
+                    vert.co = before[vert]
+        if len(_skewed_faces(bm)) >= len(skewed):
+            for vert, position in before.items():
+                vert.co = position
+            return
 
 
 def _copy_face_data(bm, source):

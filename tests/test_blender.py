@@ -492,6 +492,17 @@ class RemeshTest(unittest.TestCase):
         bpy.ops.bquad.set_target(ratio=1.0)
         self.assertEqual(self.settings.target_faces, 384)  # 6 faces * 4^3
 
+    def test_skewed_quads_are_found(self):
+        bm = bmesh.new()
+        square = [bm.verts.new(p) for p in ((0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0))]
+        bm.faces.new(square)
+        sheared = [bm.verts.new(p) for p in ((3, 0, 0), (4, 0, 0), (6.5, 0.8, 0), (5.5, 0.8, 0))]
+        bm.faces.new(sheared)
+        found = bquad_remesher.mesh_io._skewed_faces(bm)
+        self.assertEqual(len(found), 1)
+        self.assertGreater(found[0].calc_center_median().x, 2)  # the sheared one
+        bm.free()
+
     def test_group_borders_are_followed(self):
         for detect_edges in (True, False):
             with self.subTest(detect_edges=detect_edges):

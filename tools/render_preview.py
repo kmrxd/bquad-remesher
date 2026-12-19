@@ -173,9 +173,44 @@ def draw(data, tilt, frame, size, scale):
     return image, frame
 
 
+def flaws(data):
+    """Share of faces that are not quads or are badly skewed or stretched."""
+    verts, faces = data
+    points = [Vector(v) for v in verts]
+
+    def corner(a, b, c):
+        u, w = (points[a] - points[b]), (points[c] - points[b])
+        if u.length < 1e-9 or w.length < 1e-9:
+            return 0.0
+        return math.degrees(u.angle(w))
+
+    bad = 0
+    for face in faces:
+        if len(face) != 4:
+            bad += 1
+            continue
+        edges = [(points[face[i]] - points[face[(i + 1) % 4]]).length for i in range(4)]
+        angles = [corner(face[i - 1], face[i], face[(i + 1) % 4]) for i in range(4)]
+        if (min(edges) < 1e-9 or max(edges) > 3 * min(edges)
+                or min(angles) < 35 or max(angles) > 145):
+            bad += 1
+    return bad / max(len(faces), 1)
+
+
 def main(number, out):
-    name, build, tilt = SHAPES[number % len(SHAPES)]
-    before, after = remesh(build)
+    # The shape the number picks, or the next one if its remesh is not clean:
+    # the picture on the website must not show a flawed result.
+    best = None
+    for step in range(len(SHAPES)):
+        name, build, tilt = SHAPES[(number + step) % len(SHAPES)]
+        before, after = remesh(build)
+        score = flaws(after)
+        print(f"{name}: {score:.1%} of faces are flawed")
+        if best is None or score < best[0]:
+            best = (score, name, tilt, before, after)
+        if score <= 0.01:
+            break
+    _, name, tilt, before, after = best
     size, scale = (1040, 1200), 3
     left, frame = draw(before, tilt, None, size, scale)
     right, _ = draw(after, tilt, frame, size, scale)

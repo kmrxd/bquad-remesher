@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+- Badly skewed quads are relaxed along the surface after the remesh (never at
+  borders, hard edges or mirror seams), which evens out stretched quads and
+  removes degenerate ones
+- The website picture is drawn from the first shape whose remesh is clean
+
 ## 0.1.1
 - Half / Same / Double count the quads of the object as it is remeshed (a Multires
   or other modifiers included), not the base mesh
