@@ -34,8 +34,8 @@ inline void remeshAndField(
     BPar.UpdateSharp=(!parameters.hasFeature);
 
     typename vcg::tri::FieldSmoother<FieldTriMesh>::SmoothParam FieldParam;
-    FieldParam.alpha_curv=0.3;
-    FieldParam.curv_thr=0.8;
+    FieldParam.alpha_curv=getenv("QW_ALPHA")?atof(getenv("QW_ALPHA")):0.3;
+    FieldParam.curv_thr=getenv("QW_THR")?atof(getenv("QW_THR")):0.8;
 
     if (parameters.hasFeature) {
         bool loaded=trimesh.LoadSharpFeatures(sharpFilename);
