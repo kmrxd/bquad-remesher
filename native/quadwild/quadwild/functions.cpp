@@ -35,7 +35,9 @@ inline void remeshAndField(
 
     typename vcg::tri::FieldSmoother<FieldTriMesh>::SmoothParam FieldParam;
     FieldParam.alpha_curv=0.3;
-    FieldParam.curv_thr=0.8;
+    // Faces bending this much more one way than the other keep the field on
+    // the bend (rims, ridges, folds). 0.8 caught only the sharpest ones.
+    FieldParam.curv_thr=0.4;
 
     if (parameters.hasFeature) {
         bool loaded=trimesh.LoadSharpFeatures(sharpFilename);

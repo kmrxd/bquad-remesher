@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.2.0
+- Engine: the direction field keeps to the surface's bends on weaker rims and folds
+  (QuadWild's curvature threshold lowered from 0.8 to 0.4)
 - Soft rims, ridges and folds are found automatically (stronger bends pull harder) from the surface curvature
   and edge loops are turned to run along them, instead of a straight grid cutting
   across (skipped on coarse models, where facets would look like ridges; works with symmetry too)
