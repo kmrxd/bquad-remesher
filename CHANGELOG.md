@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+- Half / Same / Double count the quads of the object as it is remeshed (a Multires
+  or other modifiers included), not the base mesh
+
 ## 0.1.0
 - Remesh from Sculpt Mode or a paint mode takes you back into that mode, on the
   result

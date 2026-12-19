@@ -385,7 +385,12 @@ class BQUAD_OT_target(bpy.types.Operator):
 
     def execute(self, context):
         # Count a triangle as half a quad.
-        polygons = context.active_object.data.polygons
+        obj = context.active_object
+        polygons = obj.data.polygons
+        if obj.modifiers and context.mode == "OBJECT":
+            # What gets remeshed is the result of the modifiers, a multires
+            # at its viewport level for example.
+            polygons = obj.evaluated_get(context.evaluated_depsgraph_get()).data.polygons
         if context.scene.bquad.only_selected:
             chosen = [p for p in polygons if p.select]
             polygons = chosen or polygons

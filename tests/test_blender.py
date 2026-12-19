@@ -483,6 +483,15 @@ class RemeshTest(unittest.TestCase):
         s = stats(self.remesh())
         self.assertEqual((s["open"], s["nonmanifold"]), (0, 0))
 
+    def test_same_counts_the_modifier_result(self):
+        bpy.ops.mesh.primitive_cube_add()
+        obj = bpy.context.active_object
+        obj.modifiers.new("Multires", "MULTIRES")
+        for _ in range(3):
+            bpy.ops.object.multires_subdivide(modifier="Multires", mode="CATMULL_CLARK")
+        bpy.ops.bquad.set_target(ratio=1.0)
+        self.assertEqual(self.settings.target_faces, 384)  # 6 faces * 4^3
+
     def test_group_borders_are_followed(self):
         for detect_edges in (True, False):
             with self.subTest(detect_edges=detect_edges):
