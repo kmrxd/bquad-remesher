@@ -118,6 +118,23 @@ def steer(mesh_path, field_path, sharp_path, guide_path):
         guides = json.load(handle)
     reach = guides["reach"]
     points, tangents = _strokes(guides["lines"], reach / 4)
+    reaches = np.full(len(points), reach) if points is not None else np.zeros(0)
+    weights = np.ones(len(reaches))
+    found = guides.get("ridges")
+    if found:
+        # Automatic ridges: one short stretch per point, pulling more gently
+        # and over a shorter distance than a drawn stroke.
+        seeds = np.array(found, dtype=float).reshape(-1, 2, 3)
+        centre = seeds.mean(1)
+        along = _unit(seeds[:, 1] - seeds[:, 0])
+        near_reach = guides.get("ridge_reach", reach / 3)
+        if points is None:
+            points, tangents = centre, along
+        else:
+            points = np.concatenate([points, centre])
+            tangents = np.concatenate([tangents, along])
+        reaches = np.concatenate([reaches, np.full(len(centre), near_reach)])
+        weights = np.concatenate([weights, np.full(len(centre), guides.get("ridge_weight", 0.5))])
     if points is None:
         return 0
 
@@ -145,6 +162,7 @@ def steer(mesh_path, field_path, sharp_path, guide_path):
     centres = (a + b + c) / 3
     nearest = density._nearest(centres, points)[:, 0]
     distance = np.linalg.norm(centres - points[nearest], axis=1)
+    reach = reaches[nearest]
     near = distance < reach
     if not near.any():
         return 0
@@ -152,7 +170,7 @@ def steer(mesh_path, field_path, sharp_path, guide_path):
     # A stroke going straight into a face says nothing about directions on it.
     flat = wanted - (wanted * normal).sum(1, keepdims=True) * normal
     strength = np.linalg.norm(flat, axis=1)
-    pull = PULL * _strength(guides.get("strength", 1.0)) * np.where(near, (1 - (distance / reach) ** 2) ** 2, 0) * strength
+    pull = PULL * _strength(guides.get("strength", 1.0)) * weights[nearest] * np.where(near, (1 - (distance / reach) ** 2) ** 2, 0) * strength
     target = cross4(flat)
 
     # The old field holds weakly inside the reach and firmly beyond twice it.

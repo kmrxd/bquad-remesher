@@ -811,6 +811,25 @@ class RemeshTest(unittest.TestCase):
         self.assertLess(self.edge_ratio(self.painted_sphere(2.0, symmetry_x=True)),
                         0.85)
 
+    def test_ridges_are_found_on_a_rim_and_not_on_a_sphere(self):
+        from bquad_remesher import ridges
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=6, radius=1.0)
+        self.assertEqual(ridges.find(bm, 0.1), [])
+        axis = Vector((0, 0, 1))
+        for v in bm.verts:
+            a = math.acos(max(-1.0, min(1.0, v.co.normalized().dot(axis))))
+            if a < 0.75:
+                x = a / 0.75
+                v.co = v.co.normalized() * (1 - 0.32 * (1 - x * x) ** 1.5)
+        bm.normal_update()
+        found = ridges.find(bm, 0.1)
+        bm.free()
+        self.assertGreater(len(found), 20)
+        for start, end in found:
+            middle = (Vector(start) + Vector(end)) / 2
+            self.assertLess(math.degrees(math.acos(middle.normalized().z)), 46)
+
     def test_adaptive_size(self):
         """A long ellipsoid gets smaller quads at its sharply curved ends."""
         ratios = []

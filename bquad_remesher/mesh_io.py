@@ -10,7 +10,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
-from . import freeze, guides, retri, sizing, transfer
+from . import freeze, guides, retri, ridges, sizing, transfer
 from .symmetry import Symmetry
 
 # QuadWild misbehaves on very small or very large coordinates, so every mesh is
@@ -48,6 +48,7 @@ class Source:
         self.keep_weights = True
         self.strokes = (0, 0)  # guide strokes found, used
         self.size_file = None  # per-point quad size, when it varies
+        self.ridges = 0  # soft ridge points handed to the engine
         self.guide_file = None  # loose guide strokes, for the direction field
         self.borders = []  # open borders to keep point for point
         self.exact = None  # BVH of the input before it was softened, if it was
@@ -147,6 +148,8 @@ def prepare(obj, depsgraph, settings, workdir, strokes=()):
             source.strokes = (len(lines), guides.insert(bm, feature, lines))
         elif lines:
             _write_guides(bm, lines, source, settings, workdir)
+        if getattr(settings, "follow_ridges", False) and not source.symmetry.normals:
+            _write_ridges(bm, source, settings, workdir)
         bm.verts.index_update()
         bm.edges.index_update()
         bm.faces.index_update()
@@ -227,6 +230,33 @@ def _soften(bm, rounds=6, levels=1):
                 moved.append((vert, vert.co.lerp(sum(around, Vector()) / len(around), 0.5)))
         for vert, point in moved:
             vert.co = point
+
+
+def _width(bm, source, settings):
+    """About how wide one quad of the result will be."""
+    quads = max(settings.target_faces // source.symmetry.copies, 1)
+    return (sum(f.calc_area() for f in bm.faces) / quads) ** 0.5
+
+
+def _write_ridges(bm, source, settings, workdir):
+    """Add soft ridges found on the surface to the engine's guide file."""
+    width = _width(bm, source, settings)
+    found = ridges.find(bm, width)
+    if not found:
+        return
+    path = source.guide_file or os.path.join(workdir, "mesh.guides")
+    data = {"reach": settings.guide_reach * width, "strength": settings.guide_strength,
+            "lines": []}
+    if source.guide_file:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    data["ridges"] = found
+    data["ridge_reach"] = 8.0 * width
+    data["ridge_weight"] = 6.0
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(data, handle)
+    source.guide_file = path
+    source.ridges = len(found)
 
 
 def _write_guides(bm, lines, source, settings, workdir):
