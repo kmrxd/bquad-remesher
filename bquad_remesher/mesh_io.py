@@ -463,6 +463,52 @@ def read_obj(path):
     return verts, faces
 
 
+def _merge_slivers(bm, short=0.12):
+    """Weld away strips of tiny quads, which the engine sometimes leaves.
+
+    Edges far shorter than a normal one are collapsed. The change is kept only
+    if every face is still a quad, the surface is still closed where it was
+    and no edge is shared by three faces; otherwise nothing changes.
+    """
+    if len(bm.edges) < 12:
+        return
+    typical = sorted(e.calc_length() for e in bm.edges)[len(bm.edges) // 2]
+    small = [e for e in bm.edges
+             if e.calc_length() < typical * short and not e.is_boundary
+             and not (e.verts[0].is_boundary and e.verts[1].is_boundary)]
+    if not small:
+        return
+
+    def state(mesh):
+        return (sum(1 for f in mesh.faces if len(f.verts) != 4),
+                sum(1 for e in mesh.edges if e.is_boundary),
+                sum(1 for e in mesh.edges if len(e.link_faces) > 2))
+
+    before = state(bm)
+    trial = bm.copy()
+    trial.edges.ensure_lookup_table()
+    wanted = {(min(v.index for v in e.verts), max(v.index for v in e.verts)) for e in small}
+    chosen = [e for e in trial.edges
+              if (min(v.index for v in e.verts), max(v.index for v in e.verts)) in wanted]
+    try:
+        bmesh.ops.collapse(trial, edges=chosen)
+        bmesh.ops.dissolve_degenerate(trial, dist=1e-9, edges=trial.edges[:])
+        loose = [v for v in trial.verts if not v.link_faces]
+        bmesh.ops.delete(trial, geom=loose, context="VERTS")
+        after = state(trial)
+        if len(trial.faces) and after[0] <= before[0] and after[1] <= before[1] \
+                and after[2] <= before[2]:
+            temporary = bpy.data.meshes.new("bquad_slivers")
+            trial.to_mesh(temporary)
+            bm.clear()
+            bm.from_mesh(temporary)
+            bpy.data.meshes.remove(temporary)
+    except (ValueError, RuntimeError):
+        pass
+    finally:
+        trial.free()
+
+
 def _close_slits(bm):
     """Fill the tiny holes the engine leaves at some sharp corners.
 
@@ -505,6 +551,7 @@ def build_mesh(path, source, name):
                 pass  # repeated face or vertex
         if not source.symmetry.normals:  # a mirror plane leaves real borders
             _close_slits(bm)
+        _merge_slivers(bm)
         # Still in working coordinates here, like source.tree.
         if source.exact is not None:
             for vert in bm.verts:

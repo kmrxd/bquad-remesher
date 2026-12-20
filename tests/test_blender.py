@@ -842,6 +842,22 @@ class RemeshTest(unittest.TestCase):
             middle = (Vector(start) + Vector(end)) / 2
             self.assertLess(math.degrees(math.acos(middle.normalized().z)), 46)
 
+    def test_a_strip_of_tiny_quads_is_welded_away(self):
+        from bquad_remesher import mesh_io
+        bm = bmesh.new()
+        bmesh.ops.create_cube(bm, size=2.0)
+        bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=5, use_grid_fill=True)
+        columns = sorted({round(v.co.x, 6) for v in bm.verts})
+        for v in bm.verts:
+            if round(v.co.x, 6) == columns[3]:
+                v.co.x = columns[2] + 0.004
+        before = len(bm.faces)
+        mesh_io._merge_slivers(bm)
+        self.assertLess(len(bm.faces), before)
+        self.assertTrue(all(len(f.verts) == 4 for f in bm.faces))
+        self.assertTrue(all(len(e.link_faces) == 2 for e in bm.edges))
+        bm.free()
+
     def test_adaptive_size(self):
         """A long ellipsoid gets smaller quads at its sharply curved ends."""
         ratios = []

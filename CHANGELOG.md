@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.2.2
+- Strips of tiny quads the engine sometimes leaves (for example beside cube corners) are
+  welded away, only when the surface stays all quads and closed
 - A broken engine result (not-a-number points) now gives a plain message instead of a
   technical one
 - Tests no longer judge zero-width slivers or quads bent around a cube edge by their UVs
