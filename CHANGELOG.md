@@ -3,7 +3,7 @@
 ## 0.2.0
 - Soft rims, ridges and folds are found automatically (stronger bends pull harder) from the surface curvature
   and edge loops are turned to run along them, instead of a straight grid cutting
-  across (skipped on coarse models, where facets would look like ridges; works with symmetry too)
+  across (skipped on coarse models, where facets would look like ridges, and with symmetry)
 - Adapt to Curvature now defaults to 0.5, so quads are smaller around curved detail
   and larger on flat areas (set it to 0 for even quads)
 - Badly skewed quads are relaxed along the surface after the remesh (never at
