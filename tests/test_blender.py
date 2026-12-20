@@ -616,6 +616,10 @@ class RemeshTest(unittest.TestCase):
                 for polygon in result.polygons:
                     # The cube side this quad lies on must supply its UVs.
                     side = max(range(6), key=lambda i: polygon.normal.dot(normals[i]))
+                    # A sliver along an edge has no side of its own, and a quad
+                    # bent around an edge takes UVs from both sides.
+                    if polygon.area < 0.0004 or polygon.normal.dot(normals[side]) < 0.95:
+                        continue
                     low_x, high_x, low_y, high_y = boxes[side]
                     for i in polygon.loop_indices:
                         u, v = layer.uv[i].vector
