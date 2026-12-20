@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.2.1
+- Adapt to Curvature now defaults to 0.5, so quads are smaller around curved detail
+  and larger on flat areas (set it to 0 for even quads); flat surfaces are left alone
 - The message when a model cannot go as low as asked now always shows, even when a few
   quads are folded, and its advice fits the model (the Detect Edges tip only appears
   when sharp edges were found)

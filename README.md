@@ -41,7 +41,7 @@ The panel keeps the everyday controls on top and the rest in folding sections.
 |---|---|
 | Quad Count | Approximate target. Half / Same / Double set it from the active mesh |
 | Selected Faces Only | Remeshes only the faces selected in Edit Mode (press Remesh right there, or leave Edit Mode first). It joins the result to the rest, which is left as it was. Quad Count is then for the selection |
-| Adapt to Curvature | 0 gives quads of even size. Higher gives smaller quads where the surface curves and larger ones where it is flat |
+| Adapt to Curvature | Default 0.5. 0 gives quads of even size. Higher gives smaller quads where the surface curves and larger ones where it is flat |
 | Smooth Result | Relaxes the quads |
 | Hide Original | Hides the source object after remeshing |
 | Keep: Materials & Face Sets | Quad edges follow the borders between materials and between face sets, and both are copied to the result |
