@@ -6,6 +6,7 @@ GROUP = "BQuad Density"
 SAMPLES = 20000  # plenty to describe a smooth field
 SMOOTHING = 10
 LIMIT = 3.0
+FLAT = 0.05  # mean bend times model size below this counts as flat
 
 
 def wanted(obj, settings):
@@ -44,7 +45,11 @@ def write(path, bm, source, settings, weights):
     if adaptive > 1e-3:
         curvature = _curvature(bm)
         typical = sum(curvature) / len(curvature)
-        if typical > 1e-9:
+        low = [min(v.co[i] for v in bm.verts) for i in range(3)]
+        high = [max(v.co[i] for v in bm.verts) for i in range(3)]
+        size = sum((h - l) ** 2 for h, l in zip(high, low)) ** 0.5
+        # A flat surface only has rounding noise, which must not change the sizes.
+        if typical * size > FLAT:
             for i, value in enumerate(curvature):
                 ratio = max(value / typical, 1e-3) ** (0.5 * adaptive)
                 stretch[i] = min(max(ratio, 1 / (1 + adaptive)), 1 + adaptive)

@@ -51,7 +51,7 @@ class BQUAD_Settings(PropertyGroup):
         name="Shape Keys", default=True,
         description="Copy shape keys. The basis shape is what gets remeshed")
     adaptive: FloatProperty(
-        name="Adapt to Curvature", subtype="FACTOR", default=0.0, min=0.0, max=1.0,
+        name="Adapt to Curvature", subtype="FACTOR", default=0.5, min=0.0, max=1.0,
         description="0 gives quads of even size. Higher gives smaller quads where "
                     "the surface curves and larger ones where it is flat")
     density_group: StringProperty(
