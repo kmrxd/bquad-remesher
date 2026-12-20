@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2
+- A broken engine result (not-a-number points) now gives a plain message instead of a
+  technical one
+- Tests no longer judge zero-width slivers or quads bent around a cube edge by their UVs
+
 ## 0.2.1
 - Adapt to Curvature now defaults to 0.5, so quads are smaller around curved detail
   and larger on flat areas (set it to 0 for even quads); flat surfaces are left alone

@@ -616,6 +616,10 @@ class RemeshTest(unittest.TestCase):
                 for polygon in result.polygons:
                     # The cube side this quad lies on must supply its UVs.
                     side = max(range(6), key=lambda i: polygon.normal.dot(normals[i]))
+                    # A sliver along an edge has no side of its own, and a quad
+                    # bent around an edge takes UVs from both sides.
+                    if polygon.area < 0.0004 or polygon.normal.dot(normals[side]) < 0.99:
+                        continue
                     low_x, high_x, low_y, high_y = boxes[side]
                     for i in polygon.loop_indices:
                         u, v = layer.uv[i].vector
@@ -625,7 +629,11 @@ class RemeshTest(unittest.TestCase):
                             wrong.append(
                                 f"side {side} fit {polygon.normal.dot(normals[side]):.2f} "
                                 f"uv ({u:.3f}, {v:.3f}) box {boxes[side]} "
-                                f"at {tuple(round(c, 3) for c in point)}")
+                                f"at {tuple(round(c, 3) for c in point)} quad "
+                                + str([tuple(round(c, 4) for c in result.vertices[k].co)
+                                       for k in polygon.vertices]) + " uvs "
+                                + str([tuple(round(c, 3) for c in layer.uv[j].vector)
+                                       for j in polygon.loop_indices]))
                 self.assertEqual(len(wrong), 0, "\n".join(wrong[:8]))
 
     def test_posed_rig_is_remeshed_at_rest(self):

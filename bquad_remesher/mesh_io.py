@@ -453,7 +453,11 @@ def read_obj(path):
     with open(path, encoding="utf-8", errors="replace") as handle:
         for line in handle:
             if line.startswith("v "):
-                verts.append(tuple(float(v) for v in line.split()[1:4]))
+                try:
+                    verts.append(tuple(float(v) for v in line.split()[1:4]))
+                except ValueError:
+                    raise RuntimeError("The engine produced a broken result. Try a different "
+                                       "quad count, or simplify the model a little") from None
             elif line.startswith("f "):
                 faces.append([int(t.split("/")[0]) - 1 for t in line.split()[1:]])
     return verts, faces
