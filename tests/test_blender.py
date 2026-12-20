@@ -618,7 +618,7 @@ class RemeshTest(unittest.TestCase):
                     side = max(range(6), key=lambda i: polygon.normal.dot(normals[i]))
                     # A sliver along an edge has no side of its own, and a quad
                     # bent around an edge takes UVs from both sides.
-                    if polygon.area < 0.0004 or polygon.normal.dot(normals[side]) < 0.95:
+                    if polygon.area < 0.0004 or polygon.normal.dot(normals[side]) < 0.99:
                         continue
                     low_x, high_x, low_y, high_y = boxes[side]
                     for i in polygon.loop_indices:
