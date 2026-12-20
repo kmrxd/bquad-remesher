@@ -1196,7 +1196,7 @@ class RemeshTest(unittest.TestCase):
         self.assertEqual(main.bl_category, "BQuad Remesher")
         panels = [c for c in bquad_remesher.ui.classes
                   if c is main or c.bl_parent_id == main.bl_idname]
-        self.assertEqual(len(panels), 6)
+        self.assertEqual(len(panels), 7)
         for count, only in ((1, False), (6, False), (1, True)):
             settings.radial_count = count
             settings.only_selected = only
