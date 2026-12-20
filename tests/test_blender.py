@@ -601,6 +601,9 @@ class RemeshTest(unittest.TestCase):
                 self.settings.keep_uvs = True
                 self.settings.symmetry_x = symmetric
                 self.settings.target_faces = 600
+                # Even quads: a quad straddling a cube edge takes UVs from both
+                # sides, which this check is not about.
+                self.settings.adaptive = 0.0
                 source = original.data
                 islands = [[source.uv_layers.active.uv[i].vector for i in p.loop_indices]
                            for p in source.polygons]
