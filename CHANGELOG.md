@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.3
+- The current version is shown in small grey text at the bottom of the panel
+
 ## 0.2.2
 - Strips of tiny quads the engine sometimes leaves (for example beside cube corners) are
   welded away, only when the surface stays all quads and closed

@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+import os
+
 import bpy
 
 
@@ -11,6 +13,20 @@ def _busy_message(context):
             and active.vertex_groups.active.name == context.scene.bquad.density_group:
         return "Paint where detail is needed, then:", "bquad.finish_density"
     return None
+
+
+def _version():
+    """The version in blender_manifest.toml, or an empty string if unreadable."""
+    try:
+        import tomllib
+        path = os.path.join(os.path.dirname(__file__), "blender_manifest.toml")
+        with open(path, "rb") as handle:
+            return tomllib.load(handle)["version"]
+    except Exception:
+        return ""
+
+
+VERSION = _version()
 
 
 class _Sub:
@@ -153,5 +169,27 @@ class BQUAD_PT_advanced(_Sub, bpy.types.Panel):
         layout.prop(settings, "time_limit")
 
 
+class BQUAD_PT_version(bpy.types.Panel):
+    """Small grey version note at the very bottom of the tab."""
+    bl_label = ""
+    bl_idname = "BQUAD_PT_version"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "BQuad Remesher"
+    bl_parent_id = "BQUAD_PT_main"
+    bl_options = {"HIDE_HEADER"}
+
+    @classmethod
+    def poll(cls, context):
+        return bool(VERSION)
+
+    def draw(self, context):
+        row = self.layout.row()
+        row.alignment = "CENTER"
+        row.scale_y = 0.6
+        row.active = False
+        row.label(text=f"BQuad Remesher {VERSION}")
+
+
 classes = (BQUAD_PT_main, BQUAD_PT_symmetry, BQUAD_PT_density, BQUAD_PT_guides,
-           BQUAD_PT_edges, BQUAD_PT_advanced)
+           BQUAD_PT_edges, BQUAD_PT_advanced, BQUAD_PT_version)
