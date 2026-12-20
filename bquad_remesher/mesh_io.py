@@ -41,6 +41,7 @@ class Source:
         self.materials = []
         self.face_sets = None
         self.smooth = []
+        self.has_creases = False
         self.creases = None  # points along the input's feature lines
         self.folded = 0  # quads still facing inwards in the result
         self.preprocess = True  # let QuadWild retriangulate
@@ -160,6 +161,7 @@ def prepare(obj, depsgraph, settings, workdir, strokes=()):
         _write_obj(bm, os.path.join(workdir, "mesh.obj"))
         _write_sharp(bm, os.path.join(workdir, "mesh.sharp"))
         source.creases = _sample_creases(bm)
+        source.has_creases = any(e[bm.edges.layers.int["bquad_feature"]] for e in bm.edges)
         painted, adaptive = sizing.wanted(obj, settings)
         if painted or adaptive:
             source.size_file = os.path.join(workdir, "mesh.size")

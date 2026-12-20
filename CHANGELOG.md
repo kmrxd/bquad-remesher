@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+- The message when a model cannot go as low as asked now always shows, even when a few
+  quads are folded, and its advice fits the model (the Detect Edges tip only appears
+  when sharp edges were found)
+
 ## 0.2.0
 - Soft rims, ridges and folds are found automatically (stronger bends pull harder) from the surface curvature
   and edge loops are turned to run along them, instead of a straight grid cutting
