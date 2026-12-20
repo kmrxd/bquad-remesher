@@ -37,6 +37,10 @@ class Surface:
     def triangle(self, point):
         return self.tree.find_nearest(point)[2]
 
+    def normal(self, index):
+        a, b, c = (self.coords[i] for i in self.triangles[index])
+        return (b - a).cross(c - a).normalized()
+
     def weights(self, index, point, clamp=True):
         a, b, c = (self.coords[i] for i in self.triangles[index])
         if clamp:
@@ -210,6 +214,21 @@ def _mix(values, indices, weights):
     return total
 
 
+def _facing(surface, normal, center, corners):
+    """The original triangle this face lies on: near its middle and facing the
+    same way, so a face beside a sharp edge does not read from the other side."""
+    best = surface.triangle(center)
+    best_fit = surface.normal(best).dot(normal)
+    if best_fit > 0.9:
+        return best
+    for corner in corners:
+        index = surface.triangle(corner.lerp(center, 0.5))
+        fit = surface.normal(index).dot(normal)
+        if fit > best_fit + 0.05:
+            best, best_fit = index, fit
+    return best
+
+
 def _apply_corners(data, mesh, points):
     """UVs and per-corner colours."""
     colors = {n: d for n, d in data.colors.items() if d[1] == "CORNER"}
@@ -221,12 +240,15 @@ def _apply_corners(data, mesh, points):
     for polygon in mesh.polygons:
         corners = [points[i] for i in polygon.vertices]
         center = sum(corners, Vector()) / len(corners)
-        middle = surface.triangle(center)
+        middle = _facing(surface, polygon.normal, center, corners)
         for loop, point in zip(polygon.loop_indices, corners):
             # Look slightly inside the face, so a corner on a seam reads from
             # the face's own side of it.
             index = surface.triangle(point.lerp(center, 0.15))
             if data.islands and data.islands[index] != data.islands[middle]:
+                index = middle
+            elif (surface.normal(index).dot(polygon.normal)
+                    < surface.normal(middle).dot(polygon.normal) - 0.3):
                 index = middle
             loops = data.loops[index]
             if data.uvs:
