@@ -625,7 +625,11 @@ class RemeshTest(unittest.TestCase):
                             wrong.append(
                                 f"side {side} fit {polygon.normal.dot(normals[side]):.2f} "
                                 f"uv ({u:.3f}, {v:.3f}) box {boxes[side]} "
-                                f"at {tuple(round(c, 3) for c in point)}")
+                                f"at {tuple(round(c, 3) for c in point)} quad "
+                                + str([tuple(round(c, 4) for c in result.vertices[k].co)
+                                       for k in polygon.vertices]) + " uvs "
+                                + str([tuple(round(c, 3) for c in layer.uv[j].vector)
+                                       for j in polygon.loop_indices]))
                 self.assertEqual(len(wrong), 0, "\n".join(wrong[:8]))
 
     def test_posed_rig_is_remeshed_at_rest(self):
