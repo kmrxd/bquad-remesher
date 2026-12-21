@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include "trace.h"
 
 #include <tracing/tracer_interface.h>
@@ -54,20 +55,21 @@ bool trace(const std::string& filename_prefix, TraceMesh& traceTrimesh)
     //INIT TRACER
     typedef PatchTracer<TraceMesh> TracerType;
     TracerType PTr(VGraph);
-    TraceMesh::ScalarType Drift=100;
+    auto env=[](const char* n,double d){const char* v=getenv(n);return v?atof(v):d;};
+    TraceMesh::ScalarType Drift=env("QW_DRIFT",100);
     bool add_only_needed=true;
     bool final_removal=true;
     bool meta_mesh_collapse=true;
-    bool force_split=false;
-    PTr.sample_ratio=0.01;
-    PTr.CClarkability=1;
-    PTr.split_on_removal=true;
-    PTr.away_from_singular=true;
-    PTr.match_valence=true;
+    bool force_split=env("QW_FORCE",0)>0;
+    PTr.sample_ratio=env("QW_SAMPLE",0.01);
+    PTr.CClarkability=env("QW_CLARK",1);
+    PTr.split_on_removal=env("QW_SPLITREM",1)>0;
+    PTr.away_from_singular=env("QW_AWAY",1)>0;
+    PTr.match_valence=env("QW_MATCH",1)>0;
     PTr.check_quality_functor=false;
-    PTr.MinVal=3;
-    PTr.MaxVal=5;
-    PTr.Concave_Need=1;
+    PTr.MinVal=env("QW_MINVAL",3);
+    PTr.MaxVal=env("QW_MAXVAL",5);
+    PTr.Concave_Need=env("QW_CONC",1);
 
     //TRACING
     PTr.InitTracer(Drift,false);
