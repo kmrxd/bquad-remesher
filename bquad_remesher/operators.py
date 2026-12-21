@@ -162,18 +162,18 @@ class BQUAD_OT_remesh(bpy.types.Operator):
             mesh = mesh_io.build_mesh(
                 result["output"], self._source, original.data.name + "_remesh")
         except (RuntimeError, OSError) as error:
+            tail = ""
+            if isinstance(error, process.EngineError):
+                try:
+                    with open(self._job.log_path, "rb") as handle:
+                        tail = " | " + " / ".join(
+                            handle.read()[-500:].decode("utf-8", "replace").split("\n")[-8:])
+                except OSError:
+                    pass
             self._job.cleanup()
             kept = self._first.pop(self._object_name, None)
             if kept is not None:
                 # The retry failed; the first result is still good.
-                tail = ""
-                if isinstance(error, process.EngineError):
-                    try:
-                        with open(self._job.log_path, "rb") as handle:
-                            tail = " | " + " / ".join(
-                                handle.read()[-500:].decode("utf-8", "replace").split("\n")[-8:])
-                    except OSError:
-                        pass
                 self.report({"INFO"}, f"The retry failed ({error}{tail}); kept the first result")
                 mesh, self._source, count = kept
                 return self._add(context, mesh, count)
