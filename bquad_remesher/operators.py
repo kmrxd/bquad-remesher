@@ -166,7 +166,15 @@ class BQUAD_OT_remesh(bpy.types.Operator):
             kept = self._first.pop(self._object_name, None)
             if kept is not None:
                 # The retry failed; the first result is still good.
-                self.report({"INFO"}, f"The retry failed ({error}); kept the first result")
+                tail = ""
+                if isinstance(error, process.EngineError):
+                    try:
+                        with open(self._job.log_path, "rb") as handle:
+                            tail = " | " + " / ".join(
+                                handle.read()[-500:].decode("utf-8", "replace").split("\n")[-8:])
+                    except OSError:
+                        pass
+                self.report({"INFO"}, f"The retry failed ({error}{tail}); kept the first result")
                 mesh, self._source, count = kept
                 return self._add(context, mesh, count)
             if self._source.ridges and self._object_name not in self._no_ridges:
