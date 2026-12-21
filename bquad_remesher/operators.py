@@ -49,6 +49,7 @@ class BQUAD_OT_remesh(bpy.types.Operator):
         self._made = []
         self._retry_with_preprocess = set()
         self._soften = set()  # objects redone on a softened copy
+        self._loose = set()  # objects redone with looser patch corners
         self._no_ridges = set()  # objects redone without ridge guides
         self._first = {}  # first result of an object that is being retried
 
@@ -96,6 +97,8 @@ class BQUAD_OT_remesh(bpy.types.Operator):
             changes["preprocess"] = True
         if obj.name in self._soften:
             changes["soften"] = True
+        if obj.name in self._loose:
+            changes["loose"] = True
         if obj.name in self._no_ridges:
             changes["ridges"] = False
         if changes:
@@ -122,7 +125,7 @@ class BQUAD_OT_remesh(bpy.types.Operator):
                 workdir, settings,
                 self._source.engine_quads(settings),
                 self._source.preprocess, self._source.size_file,
-                self._source.guide_file)
+                self._source.guide_file, getattr(settings, "loose", False))
         except (mesh_io.MeshError, OSError) as error:
             shutil.rmtree(workdir, ignore_errors=True)
             self._drop_temporary(context, work)
@@ -186,28 +189,34 @@ class BQUAD_OT_remesh(bpy.types.Operator):
         count = len(mesh.polygons)  # of the remeshed part
         kept = self._first.pop(self._object_name, None)
         if kept is not None:
-            # This was the retry on a smoothed copy. Keep it only if it is
-            # clearly better than the first result.
+            # This was a retry. Keep it only if it is clearly better than the
+            # best result so far.
             first_mesh, first_source, first_count = kept
             if (count < first_count * 0.9
                     and self._source.folded <= max(first_source.folded, count // 30)):
                 bpy.data.meshes.remove(first_mesh)
                 mesh.name = original.data.name + "_remesh"
             else:
-                self.report({"INFO"}, f"The smoothed retry made {count} quads with "
+                self.report({"INFO"}, f"The retry made {count} quads with "
                             f"{self._source.folded} folded, not better than "
-                            f"{first_count} with {first_source.folded}; kept the first")
+                            f"{first_count} with {first_source.folded}; kept that")
                 bpy.data.meshes.remove(mesh)
                 mesh, self._source, count = first_mesh, first_source, first_count
-        elif self._too_many(context, count):
-            # A faceted model sets a floor on the quad count. Rounding it off
-            # often lets the engine go lower, so try again on a smoothed copy.
+        if self._too_many(context, count):
+            # Detailed or faceted models set a floor on the quad count. First
+            # allow patch corners with fewer edges, then also round the input off.
             self._job.cleanup()
-            self._soften.add(self._object_name)
+            if self._object_name not in self._loose:
+                self._loose.add(self._object_name)
+                note = "trying again with looser patch corners"
+            elif not self._source.size_file:
+                self._soften.add(self._object_name)
+                note = "trying again with the input smoothed"
+            else:
+                return self._add(context, mesh, count)
             self._first[self._object_name] = (mesh, self._source, count)
             self._queue.insert(0, self._object_name)
-            self.report({"INFO"}, f"Made {count} quads, more than asked for: "
-                        "trying again with the input smoothed")
+            self.report({"INFO"}, f"Made {count} quads, more than asked for: {note}")
             return {"CANCELLED"}
         return self._add(context, mesh, count)
 
@@ -260,7 +269,6 @@ class BQUAD_OT_remesh(bpy.types.Operator):
                 and self._object_name not in self._soften
                 and self._source.symmetry.copies == 1
                 and settings.radial_count == 1
-                and not self._source.size_file
                 and not any(self._source.strokes))
 
     def _join(self, original, mesh):

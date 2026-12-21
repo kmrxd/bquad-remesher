@@ -850,6 +850,19 @@ class RemeshTest(unittest.TestCase):
         self.assertGreater(len(calls), 1)
         self.assertGreater(len(bpy.context.active_object.data.polygons), 100)
 
+    @unittest.skipUnless(os.environ.get("CI"), "needs the engine built from this source")
+    def test_detailed_shape_goes_below_its_floor(self):
+        bpy.ops.mesh.primitive_monkey_add()
+        obj = bpy.context.active_object
+        modifier = obj.modifiers.new("smooth", "SUBSURF")
+        modifier.levels = 3
+        bpy.ops.object.modifier_apply(modifier="smooth")
+        self.settings.target_faces = 300
+        self.remesh()
+        made = bpy.context.active_object.data
+        self.assertLess(len(made.polygons), 1500)
+        self.assertTrue(all(len(p.vertices) == 4 for p in made.polygons))
+
     def test_ridges_are_found_on_a_rim_and_not_on_a_sphere(self):
         from bquad_remesher import ridges
         bm = bmesh.new()

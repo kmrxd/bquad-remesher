@@ -39,7 +39,7 @@ class EngineError(RuntimeError):
 
 class Job:
     def __init__(self, workdir, settings, target_faces, preprocess, size_file,
-                 guide_file=None):
+                 guide_file=None, loose=False):
         self.workdir = workdir
         self.log_path = os.path.join(workdir, "log.txt")
         self.result_path = os.path.join(workdir, "result.json")
@@ -61,10 +61,13 @@ class Job:
         self.deadline = time.monotonic() + settings.time_limit
         self._log = open(self.log_path, "wb")
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        env = dict(os.environ)
+        if loose:
+            env["BQUAD_TRACE_LOOSE"] = "1"
         try:
             self.process = subprocess.Popen(
                 _command(job_path), stdout=self._log, stderr=subprocess.STDOUT,
-                stdin=subprocess.DEVNULL, creationflags=flags)
+                stdin=subprocess.DEVNULL, creationflags=flags, env=env)
         except OSError:
             self._log.close()
             raise

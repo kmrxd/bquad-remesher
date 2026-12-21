@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+- Engine: when a detailed shape cannot go as low as asked, the remesh is tried again
+  with looser patch corners (the engine's own tracing setting), which lets such shapes go
+  far lower; the smoothed-input retry follows only if that is still not enough
+
 ## 0.2.4
 - Ridge following works with symmetry too; if the engine ever fails while ridge guides
   are in use, the remesh is tried again without them
