@@ -100,6 +100,7 @@ class BQUAD_OT_remesh(bpy.types.Operator):
         if obj.name in self._loose:
             changes["loose"] = True
             changes["adaptive"] = 0.0  # the size warp does not suit looser patches
+            changes["preprocess"] = True  # looser corners need QuadWild's own cleanup
         if obj.name in self._no_ridges:
             changes["ridges"] = False
         if changes:
