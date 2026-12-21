@@ -7,6 +7,7 @@ Run either way, after tools/fetch_libs.py:
 """
 import itertools
 import math
+import os
 import pathlib
 import sys
 import tempfile
