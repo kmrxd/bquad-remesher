@@ -49,6 +49,7 @@ class BQUAD_OT_remesh(bpy.types.Operator):
         self._made = []
         self._retry_with_preprocess = set()
         self._soften = set()  # objects redone on a softened copy
+        self._no_ridges = set()  # objects redone without ridge guides
         self._first = {}  # first result of an object that is being retried
 
     def _begin_next(self, context):
@@ -95,6 +96,8 @@ class BQUAD_OT_remesh(bpy.types.Operator):
             changes["preprocess"] = True
         if obj.name in self._soften:
             changes["soften"] = True
+        if obj.name in self._no_ridges:
+            changes["ridges"] = False
         if changes:
             settings = partial.Overrides(settings, **changes)
         self._others = None
@@ -161,6 +164,13 @@ class BQUAD_OT_remesh(bpy.types.Operator):
                 # The retry failed; the first result is still good.
                 mesh, self._source, count = kept
                 return self._add(context, mesh, count)
+            if self._source.ridges and self._object_name not in self._no_ridges:
+                # The ridge guides steer the engine somewhere it can fail.
+                self._no_ridges.add(self._object_name)
+                self._queue.insert(0, self._object_name)
+                self.report({"INFO"}, "The engine failed with ridge guides, "
+                            "trying again without them")
+                return {"CANCELLED"}
             if (not self._source.preprocess and not context.scene.bquad.preprocess
                     and isinstance(error, process.EngineError)
                     and self._object_name not in self._retry_with_preprocess):

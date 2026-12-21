@@ -822,6 +822,34 @@ class RemeshTest(unittest.TestCase):
         self.assertLess(self.edge_ratio(self.painted_sphere(2.0, symmetry_x=True)),
                         0.85)
 
+    def test_remesh_retries_without_ridges_when_the_engine_fails(self):
+        from bquad_remesher import mesh_io
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=6, radius=1.0)
+        obj = bpy.context.active_object
+        for v in obj.data.vertices:
+            a = math.acos(max(-1.0, min(1.0, v.co.normalized().z)))
+            if a < 0.75:
+                x = a / 0.75
+                v.co = v.co.normalized() * (1 - 0.32 * (1 - x * x) ** 1.5)
+        self.settings.target_faces = 400
+        real = mesh_io.build_mesh
+        calls = []
+
+        def failing(output, source, name):
+            calls.append(source.ridges)
+            if source.ridges:
+                raise RuntimeError("forced failure")
+            return real(output, source, name)
+
+        mesh_io.build_mesh = failing
+        try:
+            self.remesh()
+        finally:
+            mesh_io.build_mesh = real
+        self.assertEqual(calls[-1], 0)
+        self.assertGreater(len(calls), 1)
+        self.assertGreater(len(bpy.context.active_object.data.polygons), 100)
+
     def test_ridges_are_found_on_a_rim_and_not_on_a_sphere(self):
         from bquad_remesher import ridges
         bm = bmesh.new()

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.4
+- Ridge following works with symmetry too; if the engine ever fails while ridge guides
+  are in use, the remesh is tried again without them
+
 ## 0.2.3
 - The current version is shown in small grey text at the bottom of the panel
 

@@ -149,7 +149,7 @@ def prepare(obj, depsgraph, settings, workdir, strokes=()):
             source.strokes = (len(lines), guides.insert(bm, feature, lines))
         elif lines:
             _write_guides(bm, lines, source, settings, workdir)
-        if not source.symmetry.normals:
+        if getattr(settings, "ridges", True):
             _write_ridges(bm, source, settings, workdir)
         bm.verts.index_update()
         bm.edges.index_update()
