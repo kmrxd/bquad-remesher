@@ -2,8 +2,10 @@
 
 ## 0.3.0
 - Engine: when a detailed shape cannot go as low as asked, the remesh is tried again
-  with looser patch corners (the engine's own tracing setting), which lets such shapes go
-  far lower; the smoothed-input retry follows only if that is still not enough
+  in two steps: first without matching patch corners to the flow, then also allowing
+  corners with two edges. Such shapes can go far lower (a subdivided smooth shape asked for
+  300 quads went from 3,137 to 420 here); the smoothed-input retry follows only if that is
+  still not enough. If a step crashes the engine, the earlier result is kept
 
 ## 0.2.4
 - Ridge following works with symmetry too; if the engine ever fails while ridge guides
