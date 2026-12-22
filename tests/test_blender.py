@@ -861,7 +861,7 @@ class RemeshTest(unittest.TestCase):
         self.settings.target_faces = 300
         self.remesh()
         made = bpy.context.active_object.data
-        self.assertLess(len(made.polygons), 1500)
+        self.assertLess(len(made.polygons), 2000)
         self.assertTrue(all(len(p.vertices) == 4 for p in made.polygons))
 
     def test_ridges_are_found_on_a_rim_and_not_on_a_sphere(self):

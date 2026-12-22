@@ -69,12 +69,15 @@ bool trace(const std::string& filename_prefix, TraceMesh& traceTrimesh)
     PTr.MinVal=3;
     PTr.MaxVal=5;
     PTr.Concave_Need=1;
-    if (getenv("BQUAD_TRACE_LOOSE")) {
-        // Patch corners may have two edges. Detailed shapes then need far
-        // fewer patches.
-        PTr.match_valence=false;
-        PTr.MinVal=2;
-        PTr.MaxVal=8;
+    if (const char* loose = getenv("BQUAD_TRACE_LOOSE")) {
+        // Level 1: patches need not match the corner valence of the field.
+        // Level 2: patch corners may also have two edges. Detailed shapes
+        // then need far fewer patches.
+        PTr.match_valence = false;
+        if (atoi(loose) >= 2) {
+            PTr.MinVal = 2;
+            PTr.MaxVal = 8;
+        }
     }
 
     //TRACING

@@ -49,7 +49,7 @@ class BQUAD_OT_remesh(bpy.types.Operator):
         self._made = []
         self._retry_with_preprocess = set()
         self._soften = set()  # objects redone on a softened copy
-        self._loose = set()  # objects redone with looser patch corners
+        self._loose = {}  # objects redone with looser patch corners, and how loose
         self._no_ridges = set()  # objects redone without ridge guides
         self._first = {}  # first result of an object that is being retried
 
@@ -98,7 +98,7 @@ class BQUAD_OT_remesh(bpy.types.Operator):
         if obj.name in self._soften:
             changes["soften"] = True
         if obj.name in self._loose:
-            changes["loose"] = True
+            changes["loose"] = self._loose[obj.name]
             changes["adaptive"] = 0.0  # the size warp does not suit looser patches
             changes["ridges"] = False  # nor do ridge guides: the engine crashes on them
         if obj.name in self._no_ridges:
@@ -127,7 +127,7 @@ class BQUAD_OT_remesh(bpy.types.Operator):
                 workdir, settings,
                 self._source.engine_quads(settings),
                 self._source.preprocess, self._source.size_file,
-                self._source.guide_file, getattr(settings, "loose", False))
+                self._source.guide_file, getattr(settings, "loose", 0))
         except (mesh_io.MeshError, OSError) as error:
             shutil.rmtree(workdir, ignore_errors=True)
             self._drop_temporary(context, work)
@@ -217,8 +217,8 @@ class BQUAD_OT_remesh(bpy.types.Operator):
             # Detailed or faceted models set a floor on the quad count. First
             # allow patch corners with fewer edges, then also round the input off.
             self._job.cleanup()
-            if self._object_name not in self._loose:
-                self._loose.add(self._object_name)
+            if self._loose.get(self._object_name, 0) < 2:
+                self._loose[self._object_name] = self._loose.get(self._object_name, 0) + 1
                 note = "trying again with looser patch corners"
             elif not self._source.size_file:
                 self._soften.add(self._object_name)

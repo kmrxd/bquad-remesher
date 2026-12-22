@@ -39,7 +39,7 @@ class EngineError(RuntimeError):
 
 class Job:
     def __init__(self, workdir, settings, target_faces, preprocess, size_file,
-                 guide_file=None, loose=False):
+                 guide_file=None, loose=0):
         self.workdir = workdir
         self.log_path = os.path.join(workdir, "log.txt")
         self.result_path = os.path.join(workdir, "result.json")
@@ -63,7 +63,7 @@ class Job:
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         env = dict(os.environ)
         if loose:
-            env["BQUAD_TRACE_LOOSE"] = "1"
+            env["BQUAD_TRACE_LOOSE"] = str(int(loose))
         try:
             self.process = subprocess.Popen(
                 _command(job_path), stdout=self._log, stderr=subprocess.STDOUT,
