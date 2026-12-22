@@ -76,7 +76,7 @@ bool trace(const std::string& filename_prefix, TraceMesh& traceTrimesh)
         PTr.match_valence = false;
         if (atoi(loose) >= 2) {
             PTr.MinVal = 2;
-            PTr.MaxVal = 8;
+            PTr.MaxVal = 6;  // the quad solver cannot take patches with more than 6 sides
         }
     }
 
