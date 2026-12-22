@@ -1,7 +1,7 @@
 """Experiment: remesh a detailed smooth shape with different field settings."""
 import os, subprocess, sys, json
 
-CONFIGS = [{"BQUAD_TRACE_LOOSE": 1, "A": 0}, {"A": 0}]
+CONFIGS = [{"BQUAD_TRACE_LOOSE": 1, "A": 0, "N": i} for i in range(6)]
 if len(sys.argv) > 1 and sys.argv[1] == "one":
     sys.path.insert(0, os.getcwd())
     import bpy, bquad_remesher
@@ -31,5 +31,5 @@ else:
                                  env=env, capture_output=True, text=True)
             line = [l for l in out.stdout.splitlines() if l.startswith("RESULT")]
             warn = [l[:300] for l in out.stdout.splitlines() if "folded" in l or "retry" in l or "Info" in l]
-            print("\n".join("SWEEP " + l[:900] for l in out.stdout.splitlines() if "JOBINFO" in l)); print("SWEEP target", target, config,
-                  line[-1] if line else "FAILED " + out.stderr[-200:], warn[-3:] , flush=True)
+            print("SWEEP target", target, config,
+                  line[-1] if line else "FAILED " + out.stderr[-200:], warn[:2] , flush=True)
