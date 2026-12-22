@@ -72,7 +72,9 @@ bool trace(const std::string& filename_prefix, TraceMesh& traceTrimesh)
     if (getenv("BQUAD_TRACE_LOOSE")) {
         // Patch corners may have two edges. Detailed shapes then need far
         // fewer patches.
+        PTr.match_valence=false;
         PTr.MinVal=2;
+        PTr.MaxVal=8;
     }
 
     //TRACING
