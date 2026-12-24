@@ -210,10 +210,14 @@ class BQUAD_OT_remesh(bpy.types.Operator):
             # This was a retry. Keep it only if it is clearly better than the
             # best result so far.
             first_mesh, first_source, first_count = kept
-            if (count < first_count * 0.9
+            smaller = (count < first_count * 0.9
+                       and self._source.folded <= max(first_source.folded, count // 30))
+            # About as many quads, but far fewer of them folded, is better too.
+            cleaner = (count <= first_count and first_source.folded >= 10
+                       and self._source.folded * 3 < first_source.folded)
+            if ((smaller or cleaner)
                     and _broken_edges(mesh, self._source.closed)
-                    <= _broken_edges(first_mesh, first_source.closed)
-                    and self._source.folded <= max(first_source.folded, count // 30)):
+                    <= _broken_edges(first_mesh, first_source.closed)):
                 bpy.data.meshes.remove(first_mesh)
                 mesh.name = original.data.name + "_remesh"
             else:
@@ -263,7 +267,10 @@ class BQUAD_OT_remesh(bpy.types.Operator):
 
         if count > self._target * 1.25:
             settings = context.scene.bquad
-            if settings.radial_count > 1:
+            if self._source.thin_walls:
+                advice = "Some walls are thinner than one quad: raise the quad count " \
+                         "or thicken them"
+            elif settings.radial_count > 1:
                 advice = "Radial symmetry needs patches in every segment: use fewer " \
                          "segments or raise the quad count"
             elif settings.use_sharp and self._source.has_creases:

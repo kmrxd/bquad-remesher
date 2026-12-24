@@ -1,6 +1,9 @@
 # Changelog
 
 ## 0.3.0
+- A retry with about as many quads but far fewer folded ones is now kept
+- When the count cannot be reached because walls are thinner than one quad, the message
+  says so
 - Mirror and radial symmetry also retry with looser patch corners, so detailed shapes go
   far lower with symmetry too (a radial test shape asked for 400 quads went from 2,896 to
   432); a retry that would open a hole or make non-manifold edges is never kept

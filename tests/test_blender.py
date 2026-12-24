@@ -878,6 +878,18 @@ class RemeshTest(unittest.TestCase):
         s = stats(made)
         self.assertEqual((s["sides"], s["open"], s["nonmanifold"]), ({4}, 0, 0))
 
+    def test_walls_thinner_than_a_quad_are_recognised(self):
+        from bquad_remesher import mesh_io
+        for thickness, expected in ((0.05, True), (0.6, False)):
+            bm = bmesh.new()
+            bmesh.ops.create_cube(bm, size=2.0)
+            bmesh.ops.scale(bm, verts=bm.verts, vec=(1.0, 1.0, thickness / 2))
+            bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=12, use_grid_fill=True)
+            bmesh.ops.triangulate(bm, faces=bm.faces[:])
+            bm.normal_update()
+            self.assertEqual(mesh_io._walls_thinner_than(bm, 0.2), expected)
+            bm.free()
+
     def test_ridges_are_found_on_a_rim_and_not_on_a_sphere(self):
         from bquad_remesher import ridges
         bm = bmesh.new()

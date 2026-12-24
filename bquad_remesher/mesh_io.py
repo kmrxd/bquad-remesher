@@ -42,6 +42,7 @@ class Source:
         self.face_sets = None
         self.smooth = []
         self.has_creases = False
+        self.thin_walls = False  # walls thinner than one quad
         self.creases = None  # points along the input's feature lines
         self.folded = 0  # quads still facing inwards in the result
         self.preprocess = True  # let QuadWild retriangulate
@@ -126,6 +127,7 @@ def prepare(obj, depsgraph, settings, workdir, strokes=()):
         _triangulate(bm)
         bm.normal_update()
         thin = _encloses_little(bm)
+        source.thin_walls = _walls_thinner_than(bm, _width(bm, source, settings))
         source.preprocess = settings.preprocess and not (flat_lines or thin)
         _remember_faces(bm, source, settings.keep_groups)
 
@@ -238,6 +240,24 @@ def _width(bm, source, settings):
     """About how wide one quad of the result will be."""
     quads = max(settings.target_faces // source.symmetry.copies, 1)
     return (sum(f.calc_area() for f in bm.faces) / quads) ** 0.5
+
+
+def _walls_thinner_than(bm, width, samples=2000):
+    """Whether much of the surface has its other side less than a quad behind it."""
+    faces = bm.faces[:]
+    if not faces:
+        return False
+    tree = BVHTree.FromBMesh(bm)
+    thin = total = 0.0
+    for face in faces[::max(len(faces) // samples, 1)]:
+        area = face.calc_area()
+        total += area
+        start = face.calc_center_median() - face.normal * (width * 1e-3)
+        _, normal, _, _ = tree.ray_cast(start, -face.normal, width)
+        # Only a surface facing the other way is the far side of a wall.
+        if normal is not None and normal.dot(face.normal) < -0.8:
+            thin += area
+    return thin > 0.25 * total
 
 
 def _write_ridges(bm, source, settings, workdir):
