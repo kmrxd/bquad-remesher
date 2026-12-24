@@ -100,7 +100,7 @@ class BQUAD_OT_remesh(bpy.types.Operator):
         if obj.name in self._loose:
             changes["loose"] = self._loose[obj.name]
             changes["adaptive"] = 0.0  # the size warp does not suit looser patches
-            changes["ridges"] = False  # nor do ridge guides: the engine crashes on them
+            changes["ridges"] = False  # ridge guides would hold the count up
         if obj.name in self._no_ridges:
             changes["ridges"] = False
         if changes:

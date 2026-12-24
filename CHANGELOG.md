@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.3.0
+- Engine: fixed a crash in the tracing step when looser patch corners were allowed (a patch
+  with two corners had all of them removed)
 - Engine: when a detailed shape cannot go as low as asked, the remesh is tried again
   in two steps: first without matching patch corners to the flow, then also allowing
   corners with two edges. Such shapes can go far lower (a subdivided smooth shape asked for

@@ -14,6 +14,7 @@ native/built/<platform>/licenses/, for tools/build.py to ship with them.
 import os
 import pathlib
 import platform
+import re
 import shutil
 import subprocess
 
@@ -79,6 +80,32 @@ def patch_dependencies():
                     errors="surrogateescape")
 
 
+def patch_tracer():
+    """Repair patch corners to the range the quad solver can actually take.
+
+    FixCorners runs on patches outside the solver's 3 to 6 corners, but then
+    compares them with the tracing limits. With a tracing minimum of 2, a patch
+    with two corners counted as having too many and lost all of them, and the
+    engine crashed.
+    """
+    path = SOURCE / "libs" / "xfield_tracer" / "tracing" / "patch_tracer.h"
+    text = path.read_text(encoding="utf-8", errors="surrogateescape")
+    start = text.find("void FixCorners(size_t IndexPatch)")
+    end = text.find("void RemoveConvexCorners(", start)
+    if start < 0 or end < 0:
+        raise SystemExit("patch_tracer.h: FixCorners not found")
+    body = text[start:end]
+    if "const size_t fewest" in body:
+        return
+    body = body.replace("{", """{
+        const size_t fewest=std::max(MinVal,(size_t)MIN_ADMITTIBLE);
+        const size_t most=std::min(MaxVal,(size_t)MAX_ADMITTIBLE);""", 1)
+    body = re.sub(r"(Corners\.size\(\)\s*(?:<|==|>)\s*)MinVal", r"\1fewest", body)
+    body = re.sub(r"(Corners\.size\(\)\s*(?:<|==|>)\s*)MaxVal", r"\1most", body)
+    path.write_text(text[:start] + body + text[end:], encoding="utf-8",
+                    errors="surrogateescape")
+
+
 def collect_licences(folder):
     """Compiled copies of these libraries must carry their notices."""
     shutil.rmtree(folder, ignore_errors=True)
@@ -94,6 +121,7 @@ def main():
     name, pattern, options = SYSTEMS[platform.system()]
     fetch_dependencies()
     patch_dependencies()
+    patch_tracer()
     if name != "linux-x64":
         # Newer Clang rejects an old template spelling in vcglib by default.
         # CMake adds CXXFLAGS to its own defaults on the first configure.
