@@ -1,6 +1,9 @@
 # Changelog
 
 ## 0.3.0
+- Mirror and radial symmetry also retry with looser patch corners, so detailed shapes go
+  far lower with symmetry too (a radial test shape asked for 400 quads went from 2,896 to
+  432); a retry that would open a hole or make non-manifold edges is never kept
 - Engine: fixed a crash in the tracing step when looser patch corners were allowed (a patch
   with two corners had all of them removed)
 - Engine: when a detailed shape cannot go as low as asked, the remesh is tried again

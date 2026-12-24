@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import shutil
+from collections import Counter
 import time
 
 import bpy
@@ -14,6 +15,12 @@ MODES = {"OBJECT", "EDIT_MESH", "SCULPT", "PAINT_VERTEX", "PAINT_TEXTURE"}
 RETURN_MODES = {"SCULPT": "SCULPT", "PAINT_VERTEX": "VERTEX_PAINT",
                 "PAINT_TEXTURE": "TEXTURE_PAINT"}
 STALE = 15.0  # seconds without a modal tick before the button is released
+
+
+def _broken_edges(mesh, closed):
+    """Edges shared by three or more faces, and holes if there should be none."""
+    uses = Counter(key for p in mesh.polygons for key in p.edge_keys)
+    return sum(n > 2 or (closed and n == 1) for n in uses.values())
 
 
 class BQUAD_OT_remesh(bpy.types.Operator):
@@ -204,6 +211,8 @@ class BQUAD_OT_remesh(bpy.types.Operator):
             # best result so far.
             first_mesh, first_source, first_count = kept
             if (count < first_count * 0.9
+                    and _broken_edges(mesh, self._source.closed)
+                    <= _broken_edges(first_mesh, first_source.closed)
                     and self._source.folded <= max(first_source.folded, count // 30)):
                 bpy.data.meshes.remove(first_mesh)
                 mesh.name = original.data.name + "_remesh"
@@ -220,7 +229,7 @@ class BQUAD_OT_remesh(bpy.types.Operator):
             if self._loose.get(self._object_name, 0) < 2:
                 self._loose[self._object_name] = self._loose.get(self._object_name, 0) + 1
                 note = "trying again with looser patch corners"
-            elif not self._source.size_file:
+            elif not self._source.size_file and self._source.symmetry.copies == 1:
                 self._soften.add(self._object_name)
                 note = "trying again with the input smoothed"
             else:
@@ -278,8 +287,6 @@ class BQUAD_OT_remesh(bpy.types.Operator):
         return (count > self._target * 1.25
                 and self._others is None
                 and self._object_name not in self._soften
-                and self._source.symmetry.copies == 1
-                and settings.radial_count == 1
                 and not any(self._source.strokes))
 
     def _join(self, original, mesh):

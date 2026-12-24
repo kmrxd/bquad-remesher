@@ -864,6 +864,20 @@ class RemeshTest(unittest.TestCase):
         self.assertLess(len(made.polygons), 2000)
         self.assertTrue(all(len(p.vertices) == 4 for p in made.polygons))
 
+    @unittest.skipUnless(os.environ.get("CI"), "needs the engine built from this source")
+    def test_radial_symmetry_goes_below_its_floor(self):
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=128, ring_count=64)
+        for v in bpy.context.active_object.data.vertices:
+            angle = math.atan2(v.co.y, v.co.x)
+            v.co *= 1 + 0.15 * math.cos(angle * 4) * math.sin(v.co.z * 6)
+        self.settings.target_faces = 400
+        self.settings.radial_count = 4
+        self.remesh()
+        made = bpy.context.active_object
+        self.assertLess(len(made.data.polygons), 1000)
+        s = stats(made)
+        self.assertEqual((s["sides"], s["open"], s["nonmanifold"]), ({4}, 0, 0))
+
     def test_ridges_are_found_on_a_rim_and_not_on_a_sphere(self):
         from bquad_remesher import ridges
         bm = bmesh.new()
