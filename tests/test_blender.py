@@ -890,6 +890,21 @@ class RemeshTest(unittest.TestCase):
             self.assertEqual(mesh_io._walls_thinner_than(bm, 0.2), expected)
             bm.free()
 
+    def test_sharp_edges_of_large_faces_are_kept(self):
+        # The caps have many sides; triangulating them must not move the marks.
+        bpy.ops.mesh.primitive_cylinder_add(vertices=64)
+        self.settings.target_faces = 2000
+        self.remesh()
+        points = [v.co for v in bpy.context.active_object.data.vertices]
+        for height in (-1.0, 1.0):
+            for i in range(64):
+                angle = 2 * math.pi * i / 64
+                rim = Vector((math.cos(angle), math.sin(angle), height))
+                self.assertLess(min((p - rim).length for p in points), 0.08)
+            on_rim = [p for p in points
+                      if abs(p.z - height) < 0.005 and abs(p.xy.length - 1) < 0.01]
+            self.assertGreater(len(on_rim), 40)
+
     def test_ridges_are_found_on_a_rim_and_not_on_a_sphere(self):
         from bquad_remesher import ridges
         bm = bmesh.new()

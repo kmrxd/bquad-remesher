@@ -111,6 +111,11 @@ def prepare(obj, depsgraph, settings, workdir, strokes=()):
             _soften(bm)
             bm.normal_update()
         _mark_features(bm, settings)
+        # Kept in a layer from here on: Blender's mesh operators, triangulating
+        # large faces among them, use edge.tag for their own purposes.
+        feature = bm.edges.layers.int.new("bquad_feature")
+        for edge in bm.edges:
+            edge[feature] = edge.tag
         # A mirrored result takes its borders from the kept side; freezing is
         # only offered without symmetry.
         if not source.symmetry.normals:
@@ -137,9 +142,7 @@ def prepare(obj, depsgraph, settings, workdir, strokes=()):
                 f"{bad} edges are shared by three or more faces. "
                 "Fix them or run a Voxel Remesh first")
 
-        feature = bm.edges.layers.int.new("bquad_feature")
-        for edge in bm.edges:
-            edge[feature] = edge.tag
+        feature = bm.edges.layers.int["bquad_feature"]
         if thin or (settings.preprocess and flat_lines):
             retri.retriangulate(bm, feature, source.engine_quads(settings))
         elif source.symmetry.normals:

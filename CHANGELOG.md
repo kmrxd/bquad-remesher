@@ -1,6 +1,9 @@
 # Changelog
 
 ## 0.3.0
+- Fixed: on meshes with faces of more than four sides (capped cylinders, boolean results),
+  sharp edges were lost and flat diagonals kept instead; hard edges now follow the surface
+  many times more closely
 - A retry with about as many quads but far fewer folded ones is now kept
 - When the count cannot be reached because walls are thinner than one quad, the message
   says so
