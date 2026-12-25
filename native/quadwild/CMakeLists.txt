@@ -114,4 +114,5 @@ add_subdirectory("components/field_computation")
 
 
 
+add_subdirectory(flow)
 add_subdirectory(quadwild)

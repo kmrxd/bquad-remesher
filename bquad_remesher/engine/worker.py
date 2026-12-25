@@ -16,10 +16,13 @@ import math
 import os
 import platform
 import shutil
+import subprocess
 import sys
 from ctypes import POINTER, c_bool, c_char_p, c_double, c_float, c_int
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import flow  # noqa: E402
 MAX_PASSES = 7
 TOLERANCE = 0.08
 
@@ -155,6 +158,39 @@ def stage(text):
     print(f"STAGE {text}", flush=True)
 
 
+def drawn_guides(path):
+    """True if the user drew guide strokes (curvature ridges do not count)."""
+    if not path:
+        return False
+    with open(path, encoding="utf-8") as handle:
+        return bool(json.load(handle).get("lines"))
+
+
+def follow_flow(job, base, has_features):
+    """Curvature-following quads where the surface allows them, else None."""
+    if has_features or drawn_guides(job.get("guides")) \
+            or not (job["preprocess"] and job["target_faces"]):
+        return None
+    if not os.path.isfile(os.path.join(HERE, flow.library_name())):
+        return None
+    stage("Following curvature")
+    output = base + "_flow.obj"
+    done = subprocess.run(
+        [sys.executable, os.path.join(HERE, "flow.py"), base + "_rem.obj",
+         base + "_flow.rosy", output, str(job["target_faces"]),
+         str(job["scale"]), "30" if job["smooth"] else "0",
+         job.get("size") or ""],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+    log = done.stdout.decode(errors="replace").splitlines()
+    print("\n".join(line for line in log if line.startswith("flow"))
+          or "\n".join(log[-15:]), flush=True)
+    if done.returncode or not os.path.isfile(output):
+        print(f"flow: not used (code {done.returncode})", flush=True)
+        return None
+    return {"output": os.path.abspath(output), "faces": count_faces(output),
+            "scale": job["scale"], "method": "flow"}
+
+
 def run(job):
     """Run QuadWild on job["mesh"] and return the path and size of the result."""
     mesh = job["mesh"]
@@ -202,6 +238,10 @@ def run(job):
         os.fsencode(sharp),
         os.fsencode(base + "_rem.rosy"),
     )
+
+    result = follow_flow(job, base, has_features)
+    if result:
+        return result
 
     if job.get("guides"):
         stage("Following guides")

@@ -5,6 +5,7 @@ libs/OpenMesh https://www.graphics.rwth-aachen.de:9000/OpenMesh/OpenMesh.git b1d
 libs/eigen https://gitlab.com/libeigen/eigen.git e7248b26a1ed53fa030c5c459f7ea095dfd276ac
 libs/json https://github.com/nlohmann/json.git bc889afb4c5bf1c0d8ee29ef35eaaf4c8bef8a5d
 libs/lemon https://github.com/cgg-bern/lemon 129cee881431d777cc3058b93c59ef01dd3909ee
+libs/libQEx https://github.com/hcebke/libQEx.git 517dcaa0cc87646baa89e52cfc8e23766776f6d5
 libs/libigl https://github.com/libigl/libigl.git f68e055b7dfb281489aa4b921fba65686ff4d456
 libs/satsuma https://github.com/cgg-bern/libsatsuma 1564df6bcbb1346524fc5b9d96e4ba2719556d49
 libs/timekeeper https://github.com/cgg-bern/libTimekeeper 4f4b180e84c5fb4cdbf9c98ec2d260a75d8eeda2

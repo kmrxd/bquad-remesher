@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// All-quad mesh from a closed triangle mesh and a cross field: mixed-integer
+// parametrisation (MIQ), quad extraction (libQEx), then a relaxation that
+// keeps the vertices on the input surface.
+#include <igl/AABB.h>
+#include <igl/copyleft/comiso/miq.h>
+#include <igl/per_face_normals.h>
+#include <igl/readOBJ.h>
+#include <qex.h>
+
+#include <algorithm>
+#include <array>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <set>
+#include <string>
+#include <vector>
+
+#ifdef _WIN32
+#define EXPORT extern "C" __declspec(dllexport)
+#else
+#define EXPORT extern "C" __attribute__((visibility("default")))
+#endif
+
+// The field file holds one direction per face; its length is the wanted
+// density there (1 = the given quad edge, 2 = half of it).
+// Returns the number of quads, or a negative number on failure.
+EXPORT int flow_quads(const char *mesh_path, const char *field_path, double edge,
+                      int relax_rounds, const char *out_path)
+{
+    Eigen::MatrixXd V, N, UV;
+    Eigen::MatrixXi F, FUV;
+    if (!(edge > 0) || !igl::readOBJ(mesh_path, V, F))
+        return -1;
+    std::ifstream in(field_path);
+    int n = 0, symmetry = 0;
+    in >> n >> symmetry;
+    if (n != F.rows())
+        return -2;
+    igl::per_face_normals(V, F, N);
+    Eigen::MatrixXd P1(n, 3), P2(n, 3);
+    for (int i = 0; i < n; ++i) {
+        Eigen::Vector3d d, normal = N.row(i).transpose();
+        in >> d[0] >> d[1] >> d[2];
+        const double density = d.norm();
+        d = (d - normal * normal.dot(d)).normalized() * density;
+        P1.row(i) = d.transpose();
+        P2.row(i) = normal.cross(d).transpose();
+    }
+    if (!in)
+        return -2;
+    const double diagonal = (V.colwise().maxCoeff() - V.colwise().minCoeff()).norm();
+    igl::copyleft::comiso::miq(V, F, P1, P2, UV, FUV, diagonal / edge,
+                               5.0, false, 5, 5, true, true);
+
+    std::vector<qex_Point3> points(V.rows());
+    std::vector<qex_Tri> triangles(n);
+    std::vector<qex_UVTri> uvs(n);
+    for (int i = 0; i < V.rows(); ++i)
+        for (int k = 0; k < 3; ++k)
+            points[i].x[k] = V(i, k);
+    for (int f = 0; f < n; ++f)
+        for (int k = 0; k < 3; ++k) {
+            triangles[f].indices[k] = F(f, k);
+            uvs[f].uvs[k].x[0] = UV(FUV(f, k), 0);
+            uvs[f].uvs[k].x[1] = UV(FUV(f, k), 1);
+        }
+    qex_TriMesh input = {(unsigned)V.rows(), (unsigned)n, points.data(),
+                         triangles.data(), uvs.data()};
+    qex_QuadMesh result;
+    qex_extractQuadMesh(&input, nullptr, &result);
+
+    const int vertices = (int)result.vertex_count;
+    std::vector<std::array<int, 4>> quads;
+    for (unsigned i = 0; i < result.quad_count; ++i) {
+        std::array<int, 4> q;
+        for (int k = 0; k < 4; ++k) {
+            q[k] = (int)result.quads[i].indices[k];
+            if (q[k] < 0 || q[k] >= vertices)
+                return -3;
+        }
+        quads.push_back(q);
+    }
+    if (quads.empty())
+        return -3;
+    Eigen::MatrixXd Q(vertices, 3);
+    for (int i = 0; i < vertices; ++i)
+        for (int k = 0; k < 3; ++k)
+            Q(i, k) = result.vertices[i].x[k];
+
+    // Neighbours plus a little of the diagonals favours square cells.
+    std::set<std::pair<int, int>> edges;
+    for (const auto &q : quads)
+        for (int k = 0; k < 4; ++k)
+            edges.insert(std::minmax(q[k], q[(k + 1) % 4]));
+    igl::AABB<Eigen::MatrixXd, 3> tree;
+    tree.init(V, F);
+    for (int round = 0; round < relax_rounds; ++round) {
+        Eigen::MatrixXd sum = Eigen::MatrixXd::Zero(vertices, 3);
+        Eigen::VectorXd weight = Eigen::VectorXd::Zero(vertices);
+        auto add = [&](int a, int b, double w) {
+            sum.row(a) += w * Q.row(b);
+            sum.row(b) += w * Q.row(a);
+            weight(a) += w;
+            weight(b) += w;
+        };
+        for (const auto &e : edges)
+            add(e.first, e.second, 1.0);
+        for (const auto &q : quads) {
+            add(q[0], q[2], 0.25);
+            add(q[1], q[3], 0.25);
+        }
+        Eigen::MatrixXd moved = Q;
+        for (int i = 0; i < vertices; ++i)
+            if (weight(i) > 0)
+                moved.row(i) += 0.6 * (sum.row(i) / weight(i) - Q.row(i));
+        Eigen::VectorXd distance;
+        Eigen::VectorXi nearest;
+        Eigen::MatrixXd closest;
+        tree.squared_distance(V, F, moved, distance, nearest, closest);
+        Q = closest;
+    }
+
+    std::ofstream out(out_path);
+    out.precision(10);
+    for (int i = 0; i < vertices; ++i)
+        out << "v " << Q(i, 0) << " " << Q(i, 1) << " " << Q(i, 2) << "\n";
+    for (const auto &q : quads)
+        out << "f " << q[0] + 1 << " " << q[1] + 1 << " " << q[2] + 1 << " "
+            << q[3] + 1 << "\n";
+    out.close();
+    return out ? (int)quads.size() : -4;
+}

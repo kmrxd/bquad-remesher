@@ -106,6 +106,26 @@ def patch_tracer():
                     errors="surrogateescape")
 
 
+def patch_miq():
+    """Match libigl's MIQ to the newer CoMISo solver interface."""
+    path = SOURCE / "libs" / "libigl" / "include" / "igl" / "copyleft" \
+        / "comiso" / "miq.cpp"
+    text = path.read_text(encoding="utf-8")
+    old_rounding = "solver.misolver().set_direct_rounding(directRound);"
+    old_solve = "solver.solve( C, A, X, B, ids_to_round, 0.0, false, false);"
+    if old_rounding not in text and old_solve not in text:
+        if "set_multiple_rounding" in text:
+            return
+        raise SystemExit("miq.cpp: solver calls not found")
+    text = text.replace(
+        old_rounding,
+        "if (directRound) solver.misolver().set_direct_rounding(); "
+        "else solver.misolver().set_multiple_rounding();")
+    text = text.replace(
+        old_solve, "solver.solve( C, A, X, B, ids_to_round, 0.0, false);")
+    path.write_text(text, encoding="utf-8")
+
+
 def collect_licences(folder):
     """Compiled copies of these libraries must carry their notices."""
     shutil.rmtree(folder, ignore_errors=True)
@@ -122,6 +142,7 @@ def main():
     fetch_dependencies()
     patch_dependencies()
     patch_tracer()
+    patch_miq()
     if name != "linux-x64":
         # Newer Clang rejects an old template spelling in vcglib by default.
         # CMake adds CXXFLAGS to its own defaults on the first configure.
@@ -137,11 +158,11 @@ def main():
         "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
         "-DSATSUMA_ENABLE_BLOSSOM5=0")
     run("cmake", "--build", BUILD, "--config", "Release", "--parallel",
-        "--target", "lib_quadwild", "lib_quadpatches")
+        "--target", "lib_quadwild", "lib_quadpatches", "lib_flow")
 
     out = NATIVE / "built" / name
     out.mkdir(parents=True, exist_ok=True)
-    for part in ("quadwild", "quadpatches"):
+    for part in ("quadwild", "quadpatches", "flow"):
         library = pattern.format(part)
         found = next(BUILD.rglob(library))
         shutil.copy2(found, out / library)

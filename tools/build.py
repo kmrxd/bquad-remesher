@@ -21,6 +21,9 @@ def built_files(platform):
     """{name inside the zip: bytes} for the libraries built from source."""
     folder = BUILT / platform
     files = {f"engine/{name}": folder / name for name in PLATFORMS[platform][2]}
+    flow = {"windows-x64": "lib_flow.dll", "macos-arm64": "liblib_flow.dylib"}
+    name = flow.get(platform, "liblib_flow.so")
+    files[f"engine/{name}"] = folder / name
     missing = [path for path in files.values() if not path.is_file()]
     if missing:
         sys.exit(f"missing {missing[0].relative_to(ROOT)}: build it first "

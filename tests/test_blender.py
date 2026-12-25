@@ -23,7 +23,7 @@ from mathutils.kdtree import KDTree
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import bquad_remesher  # noqa: E402
-from bquad_remesher import mesh_io, retri  # noqa: E402
+from bquad_remesher import mesh_io, process, retri  # noqa: E402
 
 
 def stats(obj):
@@ -850,6 +850,43 @@ class RemeshTest(unittest.TestCase):
         self.assertEqual(calls[-1], 0)
         self.assertGreater(len(calls), 1)
         self.assertGreater(len(bpy.context.active_object.data.polygons), 100)
+
+    def engine_log(self):
+        """Remesh the active object and return the engine's log with the result."""
+        logs = []
+        cleanup = process.Job.cleanup
+
+        def keep(job):
+            with open(job.log_path, encoding="utf-8", errors="replace") as handle:
+                logs.append(handle.read())
+            cleanup(job)
+
+        process.Job.cleanup = keep
+        try:
+            result = self.remesh()
+        finally:
+            process.Job.cleanup = cleanup
+        return result, "".join(logs)
+
+    @unittest.skipUnless(os.environ.get("CI"), "needs the engine built from this source")
+    def test_smooth_closed_shape_follows_curvature(self):
+        bpy.ops.mesh.primitive_torus_add(major_segments=96, minor_segments=32)
+        self.settings.target_faces = 1500
+        result, log = self.engine_log()
+        self.assertIn("Following curvature", log)
+        self.assertNotIn("flow: not used", log)
+        found = stats(result)
+        self.assertEqual(found["sides"], {4})
+        self.assertEqual((found["open"], found["nonmanifold"]), (0, 0))
+        self.assertGreater(found["volume"], 0)
+        self.assertLess(abs(found["faces"] - 1500), 300)
+
+    def test_hard_edges_use_the_patch_method(self):
+        bpy.ops.mesh.primitive_cube_add()
+        self.settings.target_faces = 600
+        result, log = self.engine_log()
+        self.assertNotIn("Following curvature", log)
+        self.assertEqual(stats(result)["open"], 0)
 
     @unittest.skipUnless(os.environ.get("CI"), "needs the engine built from this source")
     def test_detailed_shape_goes_below_its_floor(self):
