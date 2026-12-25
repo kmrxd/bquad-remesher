@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.3.0
+- Faster: the quad size is worked out from the surface area instead of searched for, so
+  most remeshes build the quads once, not two to four times
 - Fixed: on meshes with faces of more than four sides (capped cylinders, boolean results),
   sharp edges were lost and flat diagonals kept instead; hard edges now follow the surface
   many times more closely

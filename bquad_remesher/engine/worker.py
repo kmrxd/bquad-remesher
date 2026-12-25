@@ -125,6 +125,32 @@ def count_faces(path):
         return sum(1 for line in handle if line.startswith("f "))
 
 
+def size_for(path, target):
+    """The size that should give about target quads on this traced mesh.
+
+    QuadWild's size is a multiple of the average triangle edge, so the right
+    value follows from the surface area. Returns 1 if the file cannot be read.
+    """
+    points, area, length, edges = [], 0.0, 0.0, 0
+    with open(path, encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            if line.startswith("v "):
+                points.append(tuple(map(float, line.split()[1:4])))
+            elif line.startswith("f "):
+                a, b, c = (points[int(part.split("/")[0]) - 1]
+                           for part in line.split()[1:4])
+                u = [q - p for p, q in zip(a, b)]
+                v = [q - p for p, q in zip(a, c)]
+                area += 0.5 * math.hypot(u[1] * v[2] - u[2] * v[1],
+                                         u[2] * v[0] - u[0] * v[2],
+                                         u[0] * v[1] - u[1] * v[0])
+                length += math.dist(a, b) + math.dist(b, c) + math.dist(c, a)
+                edges += 3
+    if not (target and area and length):
+        return 1.0
+    return math.sqrt(area / target) / (length / edges)
+
+
 def stage(text):
     print(f"STAGE {text}", flush=True)
 
@@ -204,7 +230,8 @@ def run(job):
     # QuadWild takes a quad size, not a face count. Only this last step depends
     # on the size, so repeat it until the count is close to the target.
     target = job["target_faces"]
-    scale = job["scale"]
+    scale = min(max(job["scale"] * size_for(traced, target), 0.02), 50.0)
+    stuck = None  # (size, count) of an earlier pass that gave too many quads
     best = None
     low = high = None  # sizes known to give too many / too few quads
     for attempt in range(1, MAX_PASSES + 1):
@@ -232,6 +259,13 @@ def run(job):
         # been passed in both directions, bisect between the two sizes.
         if faces > target:
             low = scale
+            # Much larger quads and hardly fewer of them: this is as low as
+            # the patch layout goes.
+            if high is None and stuck and scale > stuck[0] * 1.5:
+                if faces > stuck[1] * 0.95:
+                    break
+            if stuck is None or faces <= stuck[1] * 0.95:
+                stuck = (scale, faces)
         else:
             high = scale
         if low and high:
