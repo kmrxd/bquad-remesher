@@ -4,6 +4,8 @@
 - New: closed, smooth shapes are now remeshed by a second method whose loops follow the
   curvature, with more even quads and far fewer irregular points; other shapes use the
   previous method as before
+- New: the second method puts a closed loop of quads around hollows and openings where it
+  can do so without leaving gaps
 - Faster: the quad size is worked out from the surface area instead of searched for, so
   most remeshes build the quads once, not two to four times
 - Fixed: on meshes with faces of more than four sides (capped cylinders, boolean results),

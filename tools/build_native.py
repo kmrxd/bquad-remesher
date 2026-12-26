@@ -111,6 +111,13 @@ def patch_miq():
     path = SOURCE / "libs" / "libigl" / "include" / "igl" / "copyleft" \
         / "comiso" / "miq.cpp"
     text = path.read_text(encoding="utf-8")
+    # Inserting the zeros of a constraint row one by one into the sparse matrix
+    # takes minutes once edges are marked as grid lines.
+    dense = "      Constraints.coeffRef(constr_row, j) = userdefined_constraints[i][j];"
+    if dense in text:
+        text = text.replace(
+            dense, "      if (userdefined_constraints[i][j] != 0)\n  " + dense)
+        path.write_text(text, encoding="utf-8")
     old_rounding = "solver.misolver().set_direct_rounding(directRound);"
     old_solve = "solver.solve( C, A, X, B, ids_to_round, 0.0, false, false);"
     if old_rounding not in text and old_solve not in text:

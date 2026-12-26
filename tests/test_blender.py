@@ -882,6 +882,22 @@ class RemeshTest(unittest.TestCase):
         self.assertLess(abs(found["faces"] - 1500), 300)
 
     @unittest.skipUnless(os.environ.get("CI"), "needs the engine built from this source")
+    def test_hollow_gets_a_loop_around_it(self):
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=96, ring_count=64)
+        axis = Vector((0.5, -0.7, 0.5)).normalized()
+        for vertex in bpy.context.active_object.data.vertices:
+            angle = axis.angle(vertex.co)
+            if angle < 0.5:
+                vertex.co *= 1 - 0.35 * (math.cos(angle / 0.5 * math.pi) + 1) / 2
+        self.settings.target_faces = 1500
+        result, log = self.engine_log()
+        self.assertIn("loops around hollows", log)
+        self.assertNotIn("loops not usable", log)
+        found = stats(result)
+        self.assertEqual(found["sides"], {4})
+        self.assertEqual((found["open"], found["nonmanifold"]), (0, 0))
+
+    @unittest.skipUnless(os.environ.get("CI"), "needs the engine built from this source")
     def test_dense_hard_edged_shape_keeps_its_edges(self):
         bpy.ops.mesh.primitive_cube_add()
         mesh = bpy.context.active_object.data

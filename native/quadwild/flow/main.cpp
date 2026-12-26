@@ -5,11 +5,13 @@
 #include <igl/AABB.h>
 #include <igl/copyleft/comiso/miq.h>
 #include <igl/per_face_normals.h>
+#include <igl/per_vertex_normals.h>
 #include <igl/readOBJ.h>
 #include <qex.h>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -23,8 +25,49 @@
 #define EXPORT extern "C" __attribute__((visibility("default")))
 #endif
 
+// Sets out[i] to how enclosed vertex i is, from 0 (open) towards 1: the share
+// of rays over its hemisphere that hit the surface again within `reach`,
+// nearer hits counting more.
+EXPORT int flow_occlusion(const double *points, int point_count,
+                          const int *faces, int face_count, double reach,
+                          int rays, double *out)
+{
+    if (!(reach > 0) || rays < 1)
+        return -1;
+    using Rows = Eigen::Matrix<double, Eigen::Dynamic, 3, Eigen::RowMajor>;
+    using Indices = Eigen::Matrix<int, Eigen::Dynamic, 3, Eigen::RowMajor>;
+    const Eigen::MatrixXd V = Eigen::Map<const Rows>(points, point_count, 3);
+    const Eigen::MatrixXi F = Eigen::Map<const Indices>(faces, face_count, 3);
+    Eigen::MatrixXd N;
+    igl::per_vertex_normals(V, F, N);
+    igl::AABB<Eigen::MatrixXd, 3> tree;
+    tree.init(V, F);
+    for (int v = 0; v < point_count; ++v) {
+        const Eigen::Vector3d n = N.row(v).transpose();
+        const Eigen::Vector3d t = n.unitOrthogonal(), b = n.cross(t);
+        const Eigen::RowVector3d origin = V.row(v) + 0.01 * reach * n.transpose();
+        double hit = 0;
+        for (int i = 0; i < rays; ++i) {
+            // cosine-weighted directions on a spiral
+            const double s = (i + 0.5) / rays;
+            const double r = std::sqrt(s), a = (i + 0.5) * 2.399963;
+            const Eigen::RowVector3d direction =
+                (t * (r * std::cos(a)) + b * (r * std::sin(a))
+                 + n * std::sqrt(1 - s)).transpose();
+            igl::Hit found;
+            if (tree.intersect_ray(V, F, origin, direction, found)
+                && found.t < reach)
+                hit += 1 - (found.t / reach) * (found.t / reach);
+        }
+        out[v] = hit / rays;
+    }
+    return 0;
+}
+
 // The field file holds one direction per face; its length is the wanted
-// density there (1 = the given quad edge, 2 = half of it).
+// density there (1 = the given quad edge, 2 = half of it). A file of the same
+// name plus ".rim" may list mesh edges, as "face edge" pairs, that must become
+// grid lines.
 // Returns the number of quads, or a negative number on failure.
 EXPORT int flow_quads(const char *mesh_path, const char *field_path, double edge,
                       int relax_rounds, const char *out_path)
@@ -50,9 +93,22 @@ EXPORT int flow_quads(const char *mesh_path, const char *field_path, double edge
     }
     if (!in)
         return -2;
+    std::vector<std::vector<int>> hard;
+    std::vector<std::array<int, 2>> rim;
+    {
+        std::ifstream marks(std::string(field_path) + ".rim");
+        int f, e;
+        while (marks >> f >> e) {
+            if (f < 0 || f >= n || e < 0 || e > 2)
+                return -2;
+            hard.push_back({f, e});
+            rim.push_back({F(f, e), F(f, (e + 1) % 3)});
+        }
+    }
     const double diagonal = (V.colwise().maxCoeff() - V.colwise().minCoeff()).norm();
     igl::copyleft::comiso::miq(V, F, P1, P2, UV, FUV, diagonal / edge,
-                               5.0, false, 5, 5, true, true);
+                               5.0, false, 5, 5, true, true,
+                               std::vector<int>(), hard);
 
     std::vector<qex_Point3> points(V.rows());
     std::vector<qex_Tri> triangles(n);
@@ -96,6 +152,28 @@ EXPORT int flow_quads(const char *mesh_path, const char *field_path, double edge
             edges.insert(std::minmax(q[k], q[(k + 1) % 4]));
     igl::AABB<Eigen::MatrixXd, 3> tree;
     tree.init(V, F);
+    // Result vertices lying on a marked edge stay on the marked line.
+    auto to_rim = [&](const Eigen::RowVector3d &p, double &best) {
+        Eigen::RowVector3d found = p;
+        best = 1e300;
+        for (const auto &r : rim) {
+            const Eigen::RowVector3d a = V.row(r[0]), d = V.row(r[1]) - a;
+            const double t = std::max(0.0, std::min(1.0,
+                (p - a).dot(d) / std::max(d.squaredNorm(), 1e-30)));
+            const double distance = (a + t * d - p).norm();
+            if (distance < best) {
+                best = distance;
+                found = a + t * d;
+            }
+        }
+        return found;
+    };
+    std::vector<char> on_rim(vertices, 0);
+    for (int i = 0; i < vertices; ++i) {
+        double distance;
+        to_rim(Q.row(i), distance);
+        on_rim[i] = distance < 0.02 * edge;
+    }
     for (int round = 0; round < relax_rounds; ++round) {
         Eigen::MatrixXd sum = Eigen::MatrixXd::Zero(vertices, 3);
         Eigen::VectorXd weight = Eigen::VectorXd::Zero(vertices);
@@ -105,12 +183,21 @@ EXPORT int flow_quads(const char *mesh_path, const char *field_path, double edge
             weight(a) += w;
             weight(b) += w;
         };
-        for (const auto &e : edges)
-            add(e.first, e.second, 1.0);
-        for (const auto &q : quads) {
-            add(q[0], q[2], 0.25);
-            add(q[1], q[3], 0.25);
+        for (const auto &e : edges) {
+            // a vertex on a marked line is averaged along the line only
+            const bool a = on_rim[e.first], b = on_rim[e.second];
+            if (a == b) {
+                add(e.first, e.second, 1.0);
+                continue;
+            }
+            const int moving = a ? e.second : e.first;
+            sum.row(moving) += Q.row(a ? e.first : e.second);
+            weight(moving) += 1.0;
         }
+        for (const auto &q : quads)
+            for (int k = 0; k < 2; ++k)
+                if (!on_rim[q[k]] && !on_rim[q[k + 2]])
+                    add(q[k], q[k + 2], 0.25);
         Eigen::MatrixXd moved = Q;
         for (int i = 0; i < vertices; ++i)
             if (weight(i) > 0)
@@ -119,6 +206,11 @@ EXPORT int flow_quads(const char *mesh_path, const char *field_path, double edge
         Eigen::VectorXi nearest;
         Eigen::MatrixXd closest;
         tree.squared_distance(V, F, moved, distance, nearest, closest);
+        for (int i = 0; i < vertices; ++i)
+            if (on_rim[i]) {
+                double d;
+                closest.row(i) = to_rim(closest.row(i), d);
+            }
         Q = closest;
     }
 

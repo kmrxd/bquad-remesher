@@ -23,6 +23,13 @@ CONFIDENT = 0.1     # difference of curvature, per quad, that counts fully
 BEND = 0.25         # turning within a quad before quads get smaller
 DENSEST = 2.5       # smallest quad edge is 1 / DENSEST of the usual one
 TOLERANCE = 0.1
+# A closed loop of quads goes around every hollow. All lengths in quads.
+REACH = 3.0         # how far to look for surface that encloses a point
+ENCLOSED = 0.04     # this enclosed counts as inside a hollow
+SMOOTHING = 6       # passes over the enclosure values before the outline
+LOOP = 8.0          # shortest outline that gets a loop
+NEAR = 2.0          # quads are smaller this close to a loop
+NEARBY_DENSITY = 1.6
 
 
 def library_name():
@@ -128,7 +135,164 @@ def stretch_at(surface, points, path):
     return out
 
 
-def field(surface, width, stretch=None):
+def library():
+    loaded = ctypes.CDLL(os.path.join(HERE, library_name()))
+    loaded.flow_quads.argtypes = [ctypes.c_char_p, ctypes.c_char_p,
+                                  ctypes.c_double, ctypes.c_int,
+                                  ctypes.c_char_p]
+    loaded.flow_quads.restype = ctypes.c_int
+    loaded.flow_occlusion.argtypes = [
+        ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_int,
+        ctypes.c_double, ctypes.c_int, ctypes.c_void_p]
+    loaded.flow_occlusion.restype = ctypes.c_int
+    return loaded
+
+
+def enclosure(points, faces, reach):
+    """How deep in a hollow each vertex sits, smoothed."""
+    V = np.ascontiguousarray(points, np.float64)
+    F = np.ascontiguousarray(faces, np.int32)
+    value = np.zeros(len(V))
+    if library().flow_occlusion(V.ctypes.data, len(V), F.ctypes.data, len(F),
+                                reach, 64, value.ctypes.data):
+        return np.zeros(len(V))
+    a, b = F.ravel(), F[:, [1, 2, 0]].ravel()
+    degree = np.maximum(np.bincount(a, minlength=len(V)), 1)
+    for _ in range(SMOOTHING):
+        around = np.bincount(a, value[b], minlength=len(V)) / degree
+        value = (value + around) / 2
+    return value
+
+
+def cut(points, faces, value):
+    """Split triangles along the line where value is zero.
+
+    Returns the new points and faces and the line, as a list of
+    (edge, [(face, side), (face, side)]).
+    """
+    points = list(points)
+    value = [float(v) for v in value]
+    edges = {(min(f[i], f[i - 2]), max(f[i], f[i - 2]))
+             for f in faces for i in range(3)}
+    # Vertices very close to the line move onto it, to avoid slivers.
+    snap = {}
+    for a, b in edges:
+        if value[a] * value[b] < 0:
+            t = value[a] / (value[a] - value[b])
+            v, other, t = (a, b, t) if t < 0.5 else (b, a, 1 - t)
+            if t < 0.3 and (v not in snap or t < snap[v][0]):
+                snap[v] = t, other
+    moved = {v: points[v] + (points[u] - points[v]) * t
+             for v, (t, u) in snap.items()}
+    for v, point in moved.items():
+        points[v] = point
+        value[v] = 0.0
+
+    middles = {}
+
+    def split(a, b):
+        key = min(a, b), max(a, b)
+        if key not in middles:
+            a, b = key
+            t = value[a] / (value[a] - value[b])
+            middles[key] = len(points)
+            points.append(points[a] + (points[b] - points[a]) * t)
+            value.append(0.0)
+        return middles[key]
+
+    out = []
+    for face in faces:
+        polygon = []
+        for i in range(3):
+            a, b = face[i], face[(i + 1) % 3]
+            polygon.append(a)
+            if value[a] * value[b] < 0:
+                polygon.append(split(a, b))
+        zero = [i for i, p in enumerate(polygon) if value[p] == 0]
+        if len(polygon) == 3:
+            out.append(list(polygon))
+        elif len(zero) == 2:
+            i, j = zero
+            for part in (polygon[i:j + 1], polygon[j:] + polygon[:i + 1]):
+                if len(part) == 3:
+                    out.append(part)
+                elif len(part) == 4:
+                    out.append([part[0], part[1], part[2]])
+                    out.append([part[0], part[2], part[3]])
+        else:
+            out.extend([polygon[0], polygon[i], polygon[i + 1]]
+                       for i in range(1, len(polygon) - 1))
+
+    inside = [max(value[i] for i in f) > 0 and min(value[i] for i in f) >= 0
+              for f in out]
+    sides = {}
+    for k, face in enumerate(out):
+        for i in range(3):
+            a, b = face[i], face[(i + 1) % 3]
+            sides.setdefault((min(a, b), max(a, b)), []).append((k, i))
+    line = [(edge, s) for edge, s in sides.items()
+            if len(s) == 2 and inside[s[0][0]] != inside[s[1][0]]
+            and value[edge[0]] == 0 and value[edge[1]] == 0]
+    return np.array(points), out, line
+
+
+def closed_loops(points, line, shortest):
+    """Only the parts of the line that are simple loops and long enough."""
+    near = {}
+    for (a, b), _ in line:
+        near.setdefault(a, []).append(b)
+        near.setdefault(b, []).append(a)
+    seen, keep = set(), set()
+    for start in near:
+        if start in seen:
+            continue
+        seen.add(start)
+        chain = [start]
+        for v in chain:
+            for other in near[v]:
+                if other not in seen:
+                    seen.add(other)
+                    chain.append(other)
+        length = sum(np.linalg.norm(points[a] - points[b])
+                     for a in chain for b in near[a]) / 2
+        if length > shortest and all(len(near[v]) == 2 for v in chain):
+            keep.update(chain)
+    return [(edge, s) for edge, s in line if edge[0] in keep]
+
+
+def outline_hollows(points, faces, width):
+    """The mesh cut along the outlines of its hollows, and those outlines."""
+    value = enclosure(points, faces, REACH * width) - ENCLOSED
+    if not (value > 0).any():
+        return None
+    points, faces, line = cut(points, faces, value)
+    line = closed_loops(points, line, LOOP * width)
+    if not line or not closed_surface(faces):
+        return None
+    return points, faces, line
+
+
+def along(points, faces, line, width):
+    """Directions held on and near the lines, and which faces are near."""
+    a = points[[edge[0] for edge, _ in line]]
+    ab = points[[edge[1] for edge, _ in line]] - a
+    squared = np.maximum((ab ** 2).sum(1), 1e-30)
+    fixed = {}
+    for k, (_, sides) in enumerate(line):
+        for f, _ in sides:
+            fixed[f] = ab[k] / math.sqrt(squared[k])
+    near = np.zeros(len(faces), bool)
+    for f, centre in enumerate(points[np.array(faces)].mean(1)):
+        t = np.clip(((centre - a) * ab).sum(1) / squared, 0, 1)
+        distance = np.linalg.norm(a + ab * t[:, None] - centre, axis=1)
+        k = distance.argmin()
+        if distance[k] < NEAR * width:
+            near[f] = True
+            fixed.setdefault(f, ab[k] / math.sqrt(squared[k]))
+    return fixed, near
+
+
+def field(surface, width, stretch=None, fixed=None):
     """One direction per face; its length is the wanted density there."""
     n = len(surface.faces)
     I, J, x, y = surface.i, surface.j, surface.x, surface.y
@@ -168,6 +332,13 @@ def field(surface, width, stretch=None):
         np.add.at(out, J, -np.conj(carry) * gap)
         return out
 
+    # Faces on or beside a loop around a hollow run along it.
+    for f, d in (fixed or {}).items():
+        wanted[f] = np.exp(4j * np.arctan2(d @ y[f], d @ x[f]))
+        confidence[f] = 1.0
+        held = 100.0 * surface.area[f] / width ** 2
+        diagonal[f] += held - pull[f]
+        pull[f] = held
     goal = pull * wanted
     u = wanted * confidence
     rest = goal - apply(u)
@@ -205,43 +376,96 @@ def field(surface, width, stretch=None):
     return result * surface.spread(density ** 1.25, 1)[:, None]
 
 
+def gaps(path):
+    """How many edges of the quad mesh are not shared by exactly two faces."""
+    directed = []
+    for face in read(path)[1]:
+        directed.extend((face[i - 1], face[i]) for i in range(len(face)))
+    found = set(directed)
+    return len(directed) - len(found) \
+        + sum((b, a) not in found for a, b in found)
+
+
+def quads(mesh, field_path, output, directions, rim, target, scale, rounds,
+          width):
+    """Run the native library until the quad count is close to the target."""
+    with open(field_path, "w", encoding="ascii") as handle:
+        handle.write(f"{len(directions)}\n4\n")
+        for d in directions:
+            handle.write("%.6f %.6f %.6f\n" % tuple(d))
+    with open(field_path + ".rim", "w", encoding="ascii") as handle:
+        for face, side in rim:
+            handle.write(f"{face} {side}\n")
+
+    flow_quads = library().flow_quads
+    edge = 0.7 * scale * width
+    best = None
+    part = output + ".part"
+    # Loops can leave a gap at one size and none at a slightly different one.
+    for attempt in range(1, 5):
+        count = flow_quads(os.fsencode(mesh), os.fsencode(field_path),
+                           edge, rounds, os.fsencode(part))
+        print(f"flow pass {attempt}: edge {edge:.4f} gives {count}", flush=True)
+        if count <= 0:
+            break
+        error = abs(count - target) / target
+        open_edges = gaps(part) if rim else 0
+        if open_edges:
+            print(f"flow: {open_edges} open edges", flush=True)
+        elif best is None or error < best:
+            best = error
+            os.replace(part, output)
+        if error <= TOLERANCE and not open_edges:
+            break
+        edge *= math.sqrt(count / target)
+        if open_edges:
+            edge *= 1.03
+    # Far from the target means the parametrisation broke down.
+    return best is not None and best <= 0.35
+
+
 def main(mesh, field_path, output, target, scale, rounds, size):
     points, faces = read(mesh)
     if not closed_surface(faces):
         print("flow: not one closed surface", flush=True)
         return 2
-    surface = Surface(points, faces)
-    width = math.sqrt(surface.area.sum() / target)
-    stretch = stretch_at(surface, points, size) if size else None
-    directions = field(surface, width, stretch)
-    with open(field_path, "w", encoding="ascii") as handle:
-        handle.write(f"{len(directions)}\n4\n")
-        for d in directions:
-            handle.write("%.6f %.6f %.6f\n" % tuple(d))
+    width = math.sqrt(Surface(points, faces).area.sum() / target)
 
-    library = ctypes.CDLL(os.path.join(HERE, library_name()))
-    library.flow_quads.argtypes = [ctypes.c_char_p, ctypes.c_char_p,
-                                   ctypes.c_double, ctypes.c_int,
-                                   ctypes.c_char_p]
-    library.flow_quads.restype = ctypes.c_int
-    edge = 0.7 * scale * width
-    best = None
-    part = output + ".part"
-    for attempt in range(1, 5):
-        count = library.flow_quads(os.fsencode(mesh), os.fsencode(field_path),
-                                   edge, rounds, os.fsencode(part))
-        print(f"flow pass {attempt}: edge {edge:.4f} gives {count}", flush=True)
-        if count <= 0:
-            break
-        error = abs(count - target) / target
-        if best is None or error < best:
-            best = error
-            os.replace(part, output)
-        if error <= TOLERANCE:
-            break
-        edge *= math.sqrt(count / target)
-    # Far from the target means the parametrisation broke down.
-    return 0 if best is not None and best <= 0.35 else 3
+    # First with a loop around every hollow; without, if that breaks down.
+    outlined = outline_hollows(points, faces, width)
+    if outlined:
+        cut_points, cut_faces, line = outlined
+        surface = Surface(cut_points, cut_faces)
+        fixed, near = along(cut_points, cut_faces, line, width)
+        stretch = None
+        if size:
+            stretch = stretch_at(surface, cut_points, size)
+            stretch = np.where(
+                near, np.where(stretch < 1, stretch * NEARBY_DENSITY,
+                               np.maximum(stretch, NEARBY_DENSITY)), stretch)
+        cut_mesh = field_path + ".obj"
+        with open(cut_mesh, "w", encoding="ascii") as handle:
+            for p in cut_points:
+                handle.write("v %.9g %.9g %.9g\n" % tuple(p))
+            for face in cut_faces:
+                handle.write("f %d %d %d\n" % tuple(i + 1 for i in face))
+        print(f"flow: loops around hollows, {len(line)} edges", flush=True)
+        directions = field(surface, width, stretch, fixed)
+        if stretch is None:
+            # Loops need the extra room even where quads are of one size.
+            density = np.where(near, NEARBY_DENSITY, 1.0)
+            directions *= surface.spread(density ** 1.25, 1)[:, None]
+        if quads(cut_mesh, field_path, output, directions,
+                 [sides[0] for _, sides in line],
+                 target, scale, rounds, width):
+            return 0
+        print("flow: loops not usable, going on without", flush=True)
+
+    surface = Surface(points, faces)
+    stretch = stretch_at(surface, points, size) if size else None
+    done = quads(mesh, field_path, output, field(surface, width, stretch), [],
+                 target, scale, rounds, width)
+    return 0 if done else 3
 
 
 if __name__ == "__main__":
