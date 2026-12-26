@@ -272,6 +272,44 @@ def outline_hollows(points, faces, width):
     return points, faces, line
 
 
+def separate(line):
+    """The parts of the line, one list per loop."""
+    parent = {}
+
+    def root(v):
+        while parent.setdefault(v, v) != v:
+            parent[v] = parent[parent[v]]
+            v = parent[v]
+        return v
+
+    for (a, b), _ in line:
+        parent[root(a)] = root(b)
+    loops = {}
+    for part in line:
+        loops.setdefault(root(part[0][0]), []).append(part)
+    return list(loops.values())
+
+
+def away_from_folds(loops, path, points, faces, width):
+    """The loops without the nearest one to each folded face."""
+    try:
+        with open(path, encoding="ascii") as handle:
+            folded = [int(text) for text in handle.read().split()]
+    except OSError:
+        return []
+    if not folded:
+        return []
+    vertices = [points[sorted({v for edge, _ in loop for v in edge})]
+                for loop in loops]
+    drop = set()
+    for centre in points[np.array(faces)[folded]].mean(1):
+        distance = [np.linalg.norm(v - centre, axis=1).min() for v in vertices]
+        nearest = int(np.argmin(distance))
+        if distance[nearest] < REACH * width:
+            drop.add(nearest)
+    return [loop for k, loop in enumerate(loops) if k not in drop]
+
+
 def along(points, faces, line, width):
     """Directions held on and near the lines, and which faces are near."""
     a = points[[edge[0] for edge, _ in line]]
@@ -402,7 +440,7 @@ def quads(mesh, field_path, output, directions, rim, target, scale, rounds,
     best = None
     part = output + ".part"
     # Loops can leave a gap at one size and none at a slightly different one.
-    for attempt in range(1, 5):
+    for attempt in range(1, 4 if rim else 5):
         count = flow_quads(os.fsencode(mesh), os.fsencode(field_path),
                            edge, rounds, os.fsencode(part))
         print(f"flow pass {attempt}: edge {edge:.4f} gives {count}", flush=True)
@@ -436,25 +474,36 @@ def main(mesh, field_path, output, target, scale, rounds, size):
     if outlined:
         cut_points, cut_faces, line = outlined
         surface = Surface(cut_points, cut_faces)
-        fixed, near = along(cut_points, cut_faces, line, width)
-        # Only the size map and the loops themselves change the quad size here:
-        # adding smaller quads at every bend as well stretches them unevenly.
         stretch = stretch_at(surface, cut_points, size) if size \
             else np.ones(len(cut_faces))
-        density = np.where(near, np.maximum(stretch, NEARBY_DENSITY), stretch)
-        directions = field(surface, width, None, fixed) \
-            * surface.spread(density ** 1.25, 8)[:, None]
         cut_mesh = field_path + ".obj"
         with open(cut_mesh, "w", encoding="ascii") as handle:
             for p in cut_points:
                 handle.write("v %.9g %.9g %.9g\n" % tuple(p))
             for face in cut_faces:
                 handle.write("f %d %d %d\n" % tuple(i + 1 for i in face))
-        print(f"flow: loops around hollows, {len(line)} edges", flush=True)
-        if quads(cut_mesh, field_path, output, directions,
-                 [sides[0] for _, sides in line],
-                 target, scale, rounds, width):
-            return 0
+        loops = separate(line)
+        for _ in range(3):
+            line = [part for loop in loops for part in loop]
+            print(f"flow: {len(loops)} loops around hollows, {len(line)} edges",
+                  flush=True)
+            # Only the size map and the loops themselves change the quad size
+            # here: smaller quads at every bend as well stretches them.
+            fixed, near = along(cut_points, cut_faces, line, width)
+            density = np.where(near, np.maximum(stretch, NEARBY_DENSITY),
+                               stretch)
+            directions = field(surface, width, None, fixed) \
+                * surface.spread(density ** 1.25, 8)[:, None]
+            if quads(cut_mesh, field_path, output, directions,
+                     [sides[0] for _, sides in line],
+                     target, scale, rounds, width):
+                return 0
+            # Leave out the loops next to the folds and try the others.
+            kept = away_from_folds(loops, field_path + ".folded", cut_points,
+                                   cut_faces, width)
+            if not kept or len(kept) == len(loops):
+                break
+            loops = kept
         print("flow: loops not usable, going on without", flush=True)
 
     surface = Surface(points, faces)

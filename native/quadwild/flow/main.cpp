@@ -110,6 +110,17 @@ EXPORT int flow_quads(const char *mesh_path, const char *field_path, double edge
                                5.0, false, 5, 5, true, true,
                                std::vector<int>(), hard);
 
+    // Faces folded over in the parametrisation leave holes in the quads; the
+    // caller reads which ones they are.
+    std::ofstream folded(std::string(field_path) + ".folded");
+    for (int f = 0; f < n; ++f) {
+        const Eigen::RowVector2d a = UV.row(FUV(f, 1)) - UV.row(FUV(f, 0));
+        const Eigen::RowVector2d b = UV.row(FUV(f, 2)) - UV.row(FUV(f, 0));
+        if (a.x() * b.y() - a.y() * b.x() <= 0)
+            folded << f << "\n";
+    }
+    folded.close();
+
     std::vector<qex_Point3> points(V.rows());
     std::vector<qex_Tri> triangles(n);
     std::vector<qex_UVTri> uvs(n);
