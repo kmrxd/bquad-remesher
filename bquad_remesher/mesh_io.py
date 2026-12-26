@@ -42,6 +42,7 @@ class Source:
         self.face_sets = None
         self.smooth = []
         self.has_creases = False
+        self.hand_marked = True  # borders, or lines the user chose to keep
         self.thin_walls = False  # walls thinner than one quad
         self.creases = None  # points along the input's feature lines
         self.folded = 0  # quads still facing inwards in the result
@@ -110,7 +111,7 @@ def prepare(obj, depsgraph, settings, workdir, strokes=()):
             source.exact = BVHTree.FromBMesh(bm)
             _soften(bm)
             bm.normal_update()
-        _mark_features(bm, settings)
+        source.hand_marked = _mark_features(bm, settings)
         # Kept in a layer from here on: Blender's mesh operators, triangulating
         # large faces among them, use edge.tag for their own purposes.
         feature = bm.edges.layers.int.new("bquad_feature")
@@ -345,6 +346,7 @@ def _mark_features(bm, settings):
                     and edge.calc_face_angle(0.0) > settings.sharp_angle)
     if settings.use_sharp:
         _drop_fragments(bm, marked)
+    return bool(marked)
 
 
 def _drop_fragments(bm, marked):

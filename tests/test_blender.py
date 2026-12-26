@@ -881,6 +881,21 @@ class RemeshTest(unittest.TestCase):
         self.assertGreater(found["volume"], 0)
         self.assertLess(abs(found["faces"] - 1500), 300)
 
+    @unittest.skipUnless(os.environ.get("CI"), "needs the engine built from this source")
+    def test_dense_hard_edged_shape_keeps_its_edges(self):
+        bpy.ops.mesh.primitive_cube_add()
+        mesh = bpy.context.active_object.data
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
+        bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=100, use_grid_fill=True)
+        bm.to_mesh(mesh)
+        bm.free()
+        self.settings.target_faces = 1000
+        result, log = self.engine_log()
+        self.assertNotIn("Following curvature", log)
+        corner = Vector((1, 1, 1))
+        self.assertLess(min((v.co - corner).length for v in result.data.vertices), 0.01)
+
     def test_hard_edges_use_the_patch_method(self):
         bpy.ops.mesh.primitive_cube_add()
         self.settings.target_faces = 600

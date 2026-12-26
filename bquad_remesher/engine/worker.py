@@ -23,6 +23,8 @@ from ctypes import POINTER, c_bool, c_char_p, c_double, c_float, c_int
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import flow  # noqa: E402
+import numpy as np  # noqa: E402
+SCULPT_TRIANGLES = 100_000
 MAX_PASSES = 7
 TOLERANCE = 0.08
 
@@ -166,6 +168,31 @@ def drawn_guides(path):
         return bool(json.load(handle).get("lines"))
 
 
+def sculpted(mesh, sharp):
+    """True for a dense, rounded surface where the sharp edges are only small
+    creases. Preprocessing around those can tear holes, and the flow method
+    does not need them."""
+    points, faces = flow.read(mesh)
+    if len(faces) < SCULPT_TRIANGLES or set(map(len, faces)) != {3}:
+        return False
+    F = np.array(faces)
+    normal = np.cross(points[F[:, 1]] - points[F[:, 0]],
+                      points[F[:, 2]] - points[F[:, 0]])
+    normal /= np.maximum(np.linalg.norm(normal, axis=1), 1e-30)[:, None]
+    sides = np.sort(F[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), axis=1)
+    key = sides[:, 0] * len(points) + sides[:, 1]
+    order = np.argsort(key, kind="stable")
+    key = key[order]
+    if len(key) % 2 or (key[::2] != key[1::2]).any() \
+            or (key[2::2] == key[:-2:2]).any():
+        return False  # open or non-manifold
+    owner = order // 3
+    turn = (normal[owner[::2]] * normal[owner[1::2]]).sum(1)
+    with open(sharp, encoding="ascii") as handle:
+        marked = int(handle.readline())
+    return marked < 0.01 * len(turn) and np.mean(turn > 1 - 1e-7) < 0.5
+
+
 def follow_flow(job, base, has_features):
     """Curvature-following quads where the surface allows them, else None."""
     if has_features or drawn_guides(job.get("guides")) \
@@ -222,23 +249,36 @@ def run(job):
         has_features = int(handle.readline()) > 0
 
     stage("Analysing surface")
-    params = Parameters(
-        remesh=job["preprocess"],
-        # Blender has already looked for hard edges. Where it found none,
-        # the engine must not go looking on its own.
-        sharpAngle=job["sharp_angle"] if job["use_sharp"] and has_features else -1,
-        alpha=0.01,
-        scaleFact=1,
-        hasFeature=has_features,
-        hasField=False,
-    )
-    quadwild.remeshAndField2(
-        ctypes.byref(params),
-        os.fsencode(mesh),
-        os.fsencode(sharp),
-        os.fsencode(base + "_rem.rosy"),
-    )
 
+    def preprocess(features, sharp_file):
+        params = Parameters(
+            remesh=job["preprocess"],
+            # Blender has already looked for hard edges. Where it found none,
+            # the engine must not go looking on its own.
+            sharpAngle=job["sharp_angle"] if job["use_sharp"] and features else -1,
+            alpha=0.01,
+            scaleFact=1,
+            hasFeature=features,
+            hasField=False,
+        )
+        quadwild.remeshAndField2(
+            ctypes.byref(params),
+            os.fsencode(mesh),
+            os.fsencode(sharp_file),
+            os.fsencode(base + "_rem.rosy"),
+        )
+
+    # On a sculpt, creases found by angle are left to the curvature-following
+    # method; only if that one cannot be used are they treated as hard edges.
+    if has_features and not job.get("hand_marked") and job["preprocess"] \
+            and sculpted(mesh, sharp):
+        with open("no.sharp", "w", encoding="ascii") as handle:
+            handle.write("0\n")
+        preprocess(False, "no.sharp")
+        result = follow_flow(job, base, False)
+        if result:
+            return result
+    preprocess(has_features, sharp)
     result = follow_flow(job, base, has_features)
     if result:
         return result

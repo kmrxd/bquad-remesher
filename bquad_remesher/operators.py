@@ -134,7 +134,8 @@ class BQUAD_OT_remesh(bpy.types.Operator):
                 workdir, settings,
                 self._source.engine_quads(settings),
                 self._source.preprocess, self._source.size_file,
-                self._source.guide_file, getattr(settings, "loose", 0))
+                self._source.guide_file, getattr(settings, "loose", 0),
+                self._source.hand_marked)
         except (mesh_io.MeshError, OSError) as error:
             shutil.rmtree(workdir, ignore_errors=True)
             self._drop_temporary(context, work)

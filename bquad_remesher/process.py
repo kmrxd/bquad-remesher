@@ -39,7 +39,7 @@ class EngineError(RuntimeError):
 
 class Job:
     def __init__(self, workdir, settings, target_faces, preprocess, size_file,
-                 guide_file=None, loose=0):
+                 guide_file=None, loose=0, hand_marked=True):
         self.workdir = workdir
         self.log_path = os.path.join(workdir, "log.txt")
         self.result_path = os.path.join(workdir, "result.json")
@@ -57,6 +57,7 @@ class Job:
                 "scale": 1.0,
                 "size": size_file,
                 "guides": guide_file,
+                "hand_marked": hand_marked,
             }, handle)
         self.deadline = time.monotonic() + settings.time_limit
         self._log = open(self.log_path, "wb")
