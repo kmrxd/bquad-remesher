@@ -174,7 +174,12 @@ EXPORT int flow_quads(const char *mesh_path, const char *field_path, double edge
         to_rim(Q.row(i), distance);
         on_rim[i] = distance < 0.02 * edge;
     }
-    for (int round = 0; round < relax_rounds; ++round) {
+    // With marked lines, half as many rounds again let the points leave them,
+    // which evens out the quads that were squeezed against a line.
+    const int rounds = relax_rounds + (rim.empty() ? 0 : relax_rounds / 2);
+    for (int round = 0; round < rounds; ++round) {
+        if (round == relax_rounds)
+            on_rim.assign(vertices, 0);
         Eigen::MatrixXd sum = Eigen::MatrixXd::Zero(vertices, 3);
         Eigen::VectorXd weight = Eigen::VectorXd::Zero(vertices);
         auto add = [&](int a, int b, double w) {

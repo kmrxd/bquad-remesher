@@ -29,7 +29,7 @@ ENCLOSED = 0.04     # this enclosed counts as inside a hollow
 SMOOTHING = 6       # passes over the enclosure values before the outline
 LOOP = 8.0          # shortest outline that gets a loop
 NEAR = 2.0          # quads are smaller this close to a loop
-NEARBY_DENSITY = 1.6
+NEARBY_DENSITY = 1.3
 
 
 def library_name():
@@ -437,12 +437,13 @@ def main(mesh, field_path, output, target, scale, rounds, size):
         cut_points, cut_faces, line = outlined
         surface = Surface(cut_points, cut_faces)
         fixed, near = along(cut_points, cut_faces, line, width)
-        stretch = None
-        if size:
-            stretch = stretch_at(surface, cut_points, size)
-            stretch = np.where(
-                near, np.where(stretch < 1, stretch * NEARBY_DENSITY,
-                               np.maximum(stretch, NEARBY_DENSITY)), stretch)
+        # Only the size map and the loops themselves change the quad size here:
+        # adding smaller quads at every bend as well stretches them unevenly.
+        stretch = stretch_at(surface, cut_points, size) if size \
+            else np.ones(len(cut_faces))
+        density = np.where(near, np.maximum(stretch, NEARBY_DENSITY), stretch)
+        directions = field(surface, width, None, fixed) \
+            * surface.spread(density ** 1.25, 8)[:, None]
         cut_mesh = field_path + ".obj"
         with open(cut_mesh, "w", encoding="ascii") as handle:
             for p in cut_points:
@@ -450,11 +451,6 @@ def main(mesh, field_path, output, target, scale, rounds, size):
             for face in cut_faces:
                 handle.write("f %d %d %d\n" % tuple(i + 1 for i in face))
         print(f"flow: loops around hollows, {len(line)} edges", flush=True)
-        directions = field(surface, width, stretch, fixed)
-        if stretch is None:
-            # Loops need the extra room even where quads are of one size.
-            density = np.where(near, NEARBY_DENSITY, 1.0)
-            directions *= surface.spread(density ** 1.25, 1)[:, None]
         if quads(cut_mesh, field_path, output, directions,
                  [sides[0] for _, sides in line],
                  target, scale, rounds, width):
