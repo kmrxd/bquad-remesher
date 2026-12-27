@@ -293,17 +293,19 @@ def run(job):
 
     # On a sculpt, creases found by angle are left to the curvature-following
     # method; only if that one cannot be used are they treated as hard edges.
-    if has_features and not job.get("hand_marked") and job["preprocess"] \
+    if not job.get("hand_marked") and job["preprocess"] \
             and sculpted(mesh, sharp):
         with open("no.sharp", "w", encoding="ascii") as handle:
             handle.write("0\n")
-        write_edges(mesh, sharp, "sharp.edges")
+        edges = "sharp.edges" if has_features else ""
+        if edges:
+            write_edges(mesh, sharp, edges)
         # straight from the original, which still has the small shapes
-        result = follow_flow(job, base, False, "sharp.edges", mesh)
+        result = follow_flow(job, base, False, edges, mesh)
         if result:
             return result
         preprocess(False, "no.sharp")
-        result = follow_flow(job, base, False, "sharp.edges")
+        result = follow_flow(job, base, False, edges)
         if result:
             return result
     preprocess(has_features, sharp)
