@@ -29,11 +29,15 @@ REACH = 3.0         # how far to look for surface that encloses a point
 # This enclosed counts as inside a hollow. Outlines drawn deeper fold the surface
 # less often; the shallower level is tried if none of those is usable.
 ENCLOSED = (0.08, 0.04)
-SMOOTHING = 6       # passes over the enclosure values before the outline
+SMOOTHING = 2.0     # the enclosure values are smoothed over about this far
 LOOP = 8.0          # shortest outline that gets a loop
 NEAR = 2.0          # quads are smaller this close to a loop
 NEARBY_DENSITY = 1.3
 FLAT = 0.6          # a sharp line flatter than this, in quads, gets a loop
+# A mesh with this many triangles is reduced here, to four per wanted quad
+# within these limits.
+DENSE = 100000
+FINE = (20000, 40000)
 
 
 def library_name():
@@ -53,6 +57,16 @@ def read(path):
                 faces.append([int(part.split("/")[0]) - 1
                               for part in line.split()[1:]])
     return np.array(points, float), faces
+
+
+def reduce(points, faces, target, path):
+    """A copy of a dense mesh with about `target` triangles, as read()."""
+    V = np.ascontiguousarray(points, np.float64)
+    F = np.ascontiguousarray(faces, np.int32)
+    if library().flow_reduce(V.ctypes.data, len(V), F.ctypes.data, len(F),
+                             target, os.fsencode(path)) <= 0:
+        return points, faces
+    return read(path)
 
 
 def closed_surface(faces):
@@ -152,7 +166,7 @@ def library():
     return loaded
 
 
-def enclosure(points, faces, reach):
+def enclosure(points, faces, reach, smoothing):
     """How deep in a hollow each vertex sits, smoothed."""
     V = np.ascontiguousarray(points, np.float64)
     F = np.ascontiguousarray(faces, np.int32)
@@ -160,12 +174,56 @@ def enclosure(points, faces, reach):
     if library().flow_occlusion(V.ctypes.data, len(V), F.ctypes.data, len(F),
                                 reach, 64, value.ctypes.data):
         return np.zeros(len(V))
-    a, b = F.ravel(), F[:, [1, 2, 0]].ravel()
-    degree = np.maximum(np.bincount(a, minlength=len(V)), 1)
-    for _ in range(SMOOTHING):
-        around = np.bincount(a, value[b], minlength=len(V)) / degree
-        value = (value + around) / 2
-    return value
+    return diffuse(V, F, value, smoothing)
+
+
+def diffuse(points, faces, value, distance):
+    """The values spread over about this distance, however fine the triangles.
+
+    One implicit step of heat flow: (mass + distance^2 L) x = mass value.
+    """
+    n = len(points)
+    mass = np.zeros(n)
+    first, second, weight = [], [], []
+    area = np.linalg.norm(np.cross(
+        points[faces[:, 1]] - points[faces[:, 0]],
+        points[faces[:, 2]] - points[faces[:, 0]]), axis=1) / 2
+    for corner in range(3):
+        a, b, c = (faces[:, (corner + k) % 3] for k in range(3))
+        u, v = points[a] - points[c], points[b] - points[c]
+        cotangent = (u * v).sum(1) / np.maximum(
+            np.linalg.norm(np.cross(u, v), axis=1), 1e-30)
+        first.append(a)
+        second.append(b)
+        weight.append(np.clip(cotangent, 0.01, 20.0) / 2)
+        np.add.at(mass, a, area / 3)
+    I, J = np.concatenate(first), np.concatenate(second)
+    W = np.concatenate(weight) * distance ** 2
+    mass = np.maximum(mass, 1e-30)
+    diagonal = mass + np.bincount(I, W, n) + np.bincount(J, W, n)
+
+    def apply(x):
+        gap = W * (x[I] - x[J])
+        return mass * x + np.bincount(I, gap, n) - np.bincount(J, gap, n)
+
+    x = np.array(value, float)
+    rest = mass * value - apply(x)
+    z = rest / diagonal
+    step = z.copy()
+    old = rest @ z
+    limit = 1e-7 * np.linalg.norm(mass * value)
+    for _ in range(2000):
+        if np.linalg.norm(rest) <= limit or old == 0:
+            break
+        image = apply(step)
+        along = old / (step @ image)
+        x += along * step
+        rest -= along * image
+        z = rest / diagonal
+        new = rest @ z
+        step = z + new / old * step
+        old = new
+    return x
 
 
 def cut(points, faces, value):
@@ -767,6 +825,19 @@ def with_loops(outlined, field_path, output, target, scale, rounds, width,
 
 def main(mesh, field_path, output, target, scale, rounds, size, sharp=""):
     points, faces = read(mesh)
+    if len(faces) >= DENSE:
+        width = math.sqrt(Surface(points, faces).area.sum() / target)
+        if sharp and flat_lines(sharp, width):
+            # Cutting sharp lines into the finer mesh leaves slivers that the
+            # solver cannot take; the preprocessed mesh holds them well.
+            print("flow: sharp lines, using the preprocessed mesh", flush=True)
+            return 4
+        # Reduced from the original, small shapes survive that the patch
+        # method's preprocessing would wear away.
+        mesh = field_path + ".fine.obj"
+        points, faces = reduce(points, faces,
+                               min(max(4 * target, FINE[0]), FINE[1]), mesh)
+        print(f"flow: working on {len(faces)} triangles", flush=True)
     if not closed_surface(faces):
         print("flow: not one closed surface", flush=True)
         return 2
@@ -776,7 +847,8 @@ def main(mesh, field_path, output, target, scale, rounds, size, sharp=""):
     # without, if that breaks down.
     creases = flat_lines(sharp, width) if sharp else []
     base_points, base_faces, held = cut_creases(points, faces, creases, width)
-    value = enclosure(base_points, base_faces, REACH * width)
+    value = enclosure(base_points, base_faces, REACH * width,
+                      SMOOTHING * width)
     if held:
         # hollow outlines stay clear of the sharp lines
         segments = np.concatenate([c[0] for c in creases])

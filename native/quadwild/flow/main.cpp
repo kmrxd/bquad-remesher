@@ -6,6 +6,7 @@
 #include <igl/copyleft/comiso/miq.h>
 #include <igl/per_face_normals.h>
 #include <igl/per_vertex_normals.h>
+#include <igl/qslim.h>
 #include <igl/readOBJ.h>
 #include <qex.h>
 
@@ -15,6 +16,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -62,6 +64,104 @@ EXPORT int flow_occlusion(const double *points, int point_count,
         out[v] = hit / rays;
     }
     return 0;
+}
+
+// Evens out the triangles of a closed mesh: edges are flipped towards Delaunay
+// where the surface is nearly flat, and vertices slide along the surface.
+static void even_out(Eigen::MatrixXd &V, Eigen::MatrixXi &F,
+                     const Eigen::MatrixXd &surface_points,
+                     const Eigen::MatrixXi &surface_faces)
+{
+    igl::AABB<Eigen::MatrixXd, 3> tree;
+    tree.init(surface_points, surface_faces);
+    auto point = [&](int i) { return Eigen::Vector3d(V.row(i).transpose()); };
+    auto normal = [&](int a, int b, int c) {
+        return Eigen::Vector3d((point(b) - point(a)).cross(point(c) - point(a)));
+    };
+    auto angle = [&](int at, int a, int b) {
+        const Eigen::Vector3d u = point(a) - point(at), v = point(b) - point(at);
+        return std::atan2(u.cross(v).norm(), u.dot(v));
+    };
+    for (int round = 0; round < 5; ++round) {
+        // half-edges, so that each edge knows its two faces
+        std::map<std::pair<int, int>, std::pair<int, int>> half;
+        for (int f = 0; f < F.rows(); ++f)
+            for (int k = 0; k < 3; ++k)
+                half[{F(f, k), F(f, (k + 1) % 3)}] = {f, k};
+        std::vector<char> done(F.rows(), 0);
+        for (int f = 0; f < F.rows(); ++f)
+            for (int k = 0; k < 3 && !done[f]; ++k) {
+                const int a = F(f, k), b = F(f, (k + 1) % 3);
+                const int c = F(f, (k + 2) % 3);
+                const auto other = half.find({b, a});
+                if (other == half.end() || done[other->second.first])
+                    continue;
+                const int g = other->second.first;
+                const int d = F(g, (other->second.second + 2) % 3);
+                if (c == d || half.count({c, d}) || half.count({d, c})
+                    || angle(c, a, b) + angle(d, a, b) <= EIGEN_PI + 1e-3)
+                    continue;
+                const Eigen::Vector3d old = (normal(a, b, c).normalized()
+                                             + normal(b, a, d).normalized());
+                const Eigen::Vector3d p = normal(a, d, c), q = normal(d, b, c);
+                // only where the faces are, and stay, nearly in one plane
+                if (old.norm() < 1.9 || p.normalized().dot(old.normalized()) < 0.9
+                    || q.normalized().dot(old.normalized()) < 0.9)
+                    continue;
+                F.row(f) = Eigen::RowVector3i(a, d, c);
+                F.row(g) = Eigen::RowVector3i(d, b, c);
+                half[{c, d}] = {g, 0};
+                half[{d, c}] = {f, 0};
+                done[f] = done[g] = 1;
+            }
+        Eigen::MatrixXd N, sum = Eigen::MatrixXd::Zero(V.rows(), 3);
+        Eigen::VectorXd weight = Eigen::VectorXd::Zero(V.rows());
+        igl::per_vertex_normals(V, F, N);
+        for (int f = 0; f < F.rows(); ++f)
+            for (int k = 0; k < 3; ++k) {
+                sum.row(F(f, k)) += V.row(F(f, (k + 1) % 3));
+                weight(F(f, k)) += 1;
+            }
+        Eigen::MatrixXd moved = V;
+        for (int i = 0; i < V.rows(); ++i)
+            if (weight(i) > 0) {
+                Eigen::RowVector3d step = sum.row(i) / weight(i) - V.row(i);
+                const Eigen::RowVector3d n = N.row(i);
+                step -= step.dot(n) * n;
+                moved.row(i) += 0.6 * step;
+            }
+        Eigen::VectorXd distance;
+        Eigen::VectorXi nearest;
+        Eigen::MatrixXd closest;
+        tree.squared_distance(surface_points, surface_faces, moved, distance,
+                              nearest, closest);
+        V = closest;
+    }
+}
+
+// Writes a copy of the closed triangle mesh reduced to about `target` faces,
+// keeping its shape. Returns the number of faces, or a negative number.
+EXPORT int flow_reduce(const double *points, int point_count, const int *faces,
+                       int face_count, int target, const char *out_path)
+{
+    using Rows = Eigen::Matrix<double, Eigen::Dynamic, 3, Eigen::RowMajor>;
+    using Indices = Eigen::Matrix<int, Eigen::Dynamic, 3, Eigen::RowMajor>;
+    const Eigen::MatrixXd V = Eigen::Map<const Rows>(points, point_count, 3);
+    const Eigen::MatrixXi F = Eigen::Map<const Indices>(faces, face_count, 3);
+    Eigen::MatrixXd U;
+    Eigen::MatrixXi G;
+    Eigen::VectorXi J, I;
+    igl::qslim(V, F, target, U, G, J, I);
+    even_out(U, G, V, F);
+    std::ofstream out(out_path);
+    out.precision(10);
+    for (int i = 0; i < U.rows(); ++i)
+        out << "v " << U(i, 0) << " " << U(i, 1) << " " << U(i, 2) << "\n";
+    for (int f = 0; f < G.rows(); ++f)
+        out << "f " << G(f, 0) + 1 << " " << G(f, 1) + 1 << " " << G(f, 2) + 1
+            << "\n";
+    out.close();
+    return out ? (int)G.rows() : -1;
 }
 
 // The field file holds one direction per face; its length is the wanted

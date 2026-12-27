@@ -206,7 +206,10 @@ def write_edges(mesh, sharp, path):
                          % (*points[a], *points[b]))
 
 
-def follow_flow(job, base, has_features, edges=""):
+FINE_SECONDS = 300  # most time for the finer mesh before going without it
+
+
+def follow_flow(job, base, has_features, edges="", source=""):
     """Curvature-following quads where the surface allows them, else None."""
     if has_features or drawn_guides(job.get("guides")) \
             or not (job["preprocess"] and job["target_faces"]):
@@ -215,12 +218,19 @@ def follow_flow(job, base, has_features, edges=""):
         return None
     stage("Following curvature")
     output = base + "_flow.obj"
-    done = subprocess.run(
-        [sys.executable, os.path.join(HERE, "flow.py"), base + "_rem.obj",
-         base + "_flow.rosy", output, str(job["target_faces"]),
-         str(job["scale"]), "30" if job["smooth"] else "0",
-         job.get("size") or "", edges],
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+    command = [
+        sys.executable, os.path.join(HERE, "flow.py"),
+        source or base + "_rem.obj", base + "_flow.rosy", output,
+        str(job["target_faces"]), str(job["scale"]),
+        "30" if job["smooth"] else "0", job.get("size") or "", edges]
+    try:
+        # From the original there is another way if this takes too long.
+        done = subprocess.run(
+            command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            timeout=FINE_SECONDS if source else None, check=False)
+    except subprocess.TimeoutExpired:
+        print("flow: took too long on the finer mesh", flush=True)
+        return None
     log = done.stdout.decode(errors="replace").splitlines()
     print("\n".join(line for line in log if line.startswith("flow"))
           or "\n".join(log[-15:]), flush=True)
@@ -287,8 +297,12 @@ def run(job):
             and sculpted(mesh, sharp):
         with open("no.sharp", "w", encoding="ascii") as handle:
             handle.write("0\n")
-        preprocess(False, "no.sharp")
         write_edges(mesh, sharp, "sharp.edges")
+        # straight from the original, which still has the small shapes
+        result = follow_flow(job, base, False, "sharp.edges", mesh)
+        if result:
+            return result
+        preprocess(False, "no.sharp")
         result = follow_flow(job, base, False, "sharp.edges")
         if result:
             return result
