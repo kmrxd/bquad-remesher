@@ -30,8 +30,6 @@ REACH = 3.0         # how far to look for surface that encloses a point
 # less often; the shallower level is tried if none of those is usable.
 ENCLOSED = (0.08, 0.04)
 SMOOTHING = 6       # passes over the enclosure values before the outline
-# The finer triangles of a dense mesh need them smoothed over a distance.
-FINE_SMOOTHING = 2.0
 LOOP = 8.0          # shortest outline that gets a loop
 NEAR = 2.0          # quads are smaller this close to a loop
 NEARBY_DENSITY = 1.3
@@ -40,9 +38,6 @@ FLAT = 0.6          # a sharp line flatter than this, in quads, gets a loop
 # within these limits.
 DENSE = 100000
 FINE = (20000, 40000)
-# On the finer mesh, lines of quads also run along grooves and ridges.
-CREASE = 0.5        # turning within a quad that makes a crease
-GROOVE = 3.0        # shortest crease that gets a line
 
 
 def library_name():
@@ -171,7 +166,7 @@ def library():
     return loaded
 
 
-def enclosure(points, faces, reach, smoothing=None):
+def enclosure(points, faces, reach):
     """How deep in a hollow each vertex sits, smoothed."""
     V = np.ascontiguousarray(points, np.float64)
     F = np.ascontiguousarray(faces, np.int32)
@@ -179,63 +174,12 @@ def enclosure(points, faces, reach, smoothing=None):
     if library().flow_occlusion(V.ctypes.data, len(V), F.ctypes.data, len(F),
                                 reach, 64, value.ctypes.data):
         return np.zeros(len(V))
-    if smoothing:
-        return diffuse(V, F, value, smoothing)
     a, b = F.ravel(), F[:, [1, 2, 0]].ravel()
     degree = np.maximum(np.bincount(a, minlength=len(V)), 1)
     for _ in range(SMOOTHING):
         around = np.bincount(a, value[b], minlength=len(V)) / degree
         value = (value + around) / 2
     return value
-
-
-def diffuse(points, faces, value, distance):
-    """The values spread over about this distance, however fine the triangles.
-
-    One implicit step of heat flow: (mass + distance^2 L) x = mass value.
-    """
-    n = len(points)
-    mass = np.zeros(n)
-    first, second, weight = [], [], []
-    area = np.linalg.norm(np.cross(
-        points[faces[:, 1]] - points[faces[:, 0]],
-        points[faces[:, 2]] - points[faces[:, 0]]), axis=1) / 2
-    for corner in range(3):
-        a, b, c = (faces[:, (corner + k) % 3] for k in range(3))
-        u, v = points[a] - points[c], points[b] - points[c]
-        cotangent = (u * v).sum(1) / np.maximum(
-            np.linalg.norm(np.cross(u, v), axis=1), 1e-30)
-        first.append(a)
-        second.append(b)
-        weight.append(np.clip(cotangent, 0.01, 20.0) / 2)
-        np.add.at(mass, a, area / 3)
-    I, J = np.concatenate(first), np.concatenate(second)
-    W = np.concatenate(weight) * distance ** 2
-    mass = np.maximum(mass, 1e-30)
-    diagonal = mass + np.bincount(I, W, n) + np.bincount(J, W, n)
-
-    def apply(x):
-        gap = W * (x[I] - x[J])
-        return mass * x + np.bincount(I, gap, n) - np.bincount(J, gap, n)
-
-    x = np.array(value, float)
-    rest = mass * value - apply(x)
-    z = rest / diagonal
-    step = z.copy()
-    old = rest @ z
-    limit = 1e-7 * np.linalg.norm(mass * value)
-    for _ in range(2000):
-        if np.linalg.norm(rest) <= limit or old == 0:
-            break
-        image = apply(step)
-        along = old / (step @ image)
-        x += along * step
-        rest -= along * image
-        z = rest / diagonal
-        new = rest @ z
-        step = z + new / old * step
-        old = new
-    return x
 
 
 def cut(points, faces, value):
@@ -797,158 +741,8 @@ def quads(mesh, field_path, output, directions, rim, target, scale, rounds,
     return best is not None and best <= 0.35
 
 
-def crease_points(points, faces, width):
-    """Vertices on the bottom of a groove or the top of a ridge."""
-    n = len(points)
-    normal = np.cross(points[faces[:, 1]] - points[faces[:, 0]],
-                      points[faces[:, 2]] - points[faces[:, 0]])
-    double = np.maximum(np.linalg.norm(normal, axis=1), 1e-30)
-    normal /= double[:, None]
-    mass, at = np.zeros(n), np.zeros((n, 3))
-    for k in range(3):
-        np.add.at(mass, faces[:, k], double / 6)
-        np.add.at(at, faces[:, k], normal * double[:, None])
-    at /= np.maximum(np.linalg.norm(at, axis=1), 1e-30)[:, None]
-
-    sides = {}
-    for f, face in enumerate(faces.tolist()):
-        for k in range(3):
-            sides[face[k], face[(k + 1) % 3]] = f, face[(k + 2) % 3]
-    near = [set() for _ in range(n)]
-    for a, b in sides:
-        near[a].add(b)
-        near[b].add(a)
-
-    # Curvature from the angles between faces, averaged around each vertex.
-    tensor = np.zeros((n, 3, 3))
-    for (a, b), (f, _) in sides.items():
-        if a > b or (b, a) not in sides:
-            continue
-        g, opposite = sides[b, a]
-        edge = points[b] - points[a]
-        length = np.linalg.norm(edge)
-        edge /= max(length, 1e-30)
-        angle = math.acos(max(-1.0, min(1.0, float(normal[f] @ normal[g]))))
-        if (points[opposite] - points[a]) @ normal[f] < 0:
-            angle = -angle
-        part = angle * length * np.outer(edge, edge) / 2
-        tensor[a] += part
-        tensor[b] += part
-    tensor /= np.maximum(mass, 1e-30)[:, None, None]
-    for _ in range(2):
-        tensor = np.array([(tensor[i] + tensor[list(near[i])].mean(0)) / 2
-                           if near[i] else tensor[i] for i in range(n)])
-    value, vector = np.linalg.eigh(tensor)
-    largest = np.argmax(np.abs(value), axis=1)
-    bend = value[np.arange(n), largest]
-    # the largest axis of this tensor runs along the crease
-    across = np.cross(at, vector[np.arange(n), :, largest])
-    across /= np.maximum(np.linalg.norm(across, axis=1), 1e-30)[:, None]
-    other = np.sort(np.abs(value), axis=1)[:, 1]
-    strong = (np.abs(bend) * width > CREASE) & (np.abs(bend) > 2 * other)
-
-    found = set()
-    for i in np.flatnonzero(strong):
-        around = list(near[i])
-        offset = points[around] - points[i]
-        sideways = offset @ across[i]
-        reach = 0.5 * np.linalg.norm(offset, axis=1)
-        beside = bend[around] * np.sign(bend[i])
-        ahead, back = beside[sideways > reach], beside[sideways < -reach]
-        # it bends more here than on either side
-        if len(ahead) and len(back) and max(ahead.max(), back.max()) <= abs(bend[i]):
-            found.add(int(i))
-    return found, near
-
-
-def grooves(points, faces, width, busy):
-    """Paths of mesh edges along the creases, clear of the busy vertices."""
-    found, near = crease_points(points, faces, width)
-
-    def length(a, b):
-        return float(np.linalg.norm(points[a] - points[b]))
-
-    def around(v):
-        two = set(near[v])
-        for w in near[v]:
-            two |= near[w]
-        return two
-
-    seen, paths = set(), []
-    for start in sorted(found):
-        if start in seen:
-            continue
-        seen.add(start)
-        group = [start]
-        for v in group:
-            for w in sorted(around(v)):
-                if w in found and w not in seen:
-                    seen.add(w)
-                    group.append(w)
-        allowed = set(group)
-        for v in group:
-            allowed |= near[v]
-
-        def walk(first):
-            distance, back = {first: 0.0}, {first: None}
-            queue = [(0.0, first)]
-            while queue:
-                here, v = heapq.heappop(queue)
-                if here > distance[v]:
-                    continue
-                for w in near[v]:
-                    if w not in allowed:
-                        continue
-                    there = here + length(v, w) * (1 if w in found else 4)
-                    if there < distance.get(w, math.inf):
-                        distance[w], back[w] = there, v
-                        heapq.heappush(queue, (there, w))
-            return distance, back
-
-        # the longest way through the group, end to end
-        distance, _ = walk(group[0])
-        first = max((v for v in group if v in distance), key=distance.get)
-        distance, back = walk(first)
-        path = [max((v for v in group if v in distance), key=distance.get)]
-        while back[path[-1]] is not None:
-            path.append(back[path[-1]])
-        pieces = [[]]
-        for v in path:
-            if v in busy:
-                pieces.append([])
-            else:
-                pieces[-1].append(v)
-        paths.extend(
-            piece for piece in pieces if len(piece) > 2
-            and sum(map(length, piece, piece[1:])) > GROOVE * width)
-    return paths
-
-
-def add_grooves(outlined, width):
-    """The lines to build along, with the grooves; and the grooves' edges."""
-    points, faces, line = outlined
-    points = np.asarray(points, float)
-    busy = set()
-    if line:
-        ends = np.array([(points[a], points[b]) for (a, b), _ in line])
-        # the loops around hollows already have these
-        busy = set(np.flatnonzero(
-            segment_distance(points, ends)[0] < 2 * width).tolist())
-    sides = {}
-    for k, face in enumerate(faces):
-        for i in range(3):
-            a, b = face[i], face[(i + 1) % 3]
-            sides.setdefault((min(a, b), max(a, b)), []).append((k, i))
-    paths = grooves(points, np.asarray(faces), width, busy)
-    edges = [(min(a, b), max(a, b))
-             for path in paths for a, b in zip(path, path[1:])]
-    print(f"flow: {len(paths)} grooves, {len(edges)} edges", flush=True)
-    return ((outlined[0], faces, list(line) + [(e, sides[e]) for e in edges]),
-            set(edges))
-
-
 def with_loops(outlined, field_path, output, target, scale, rounds, width,
-               size, held=(), pinned=()):
+               size, held=()):
     """Remesh with loops along the outlines. False if none of them works."""
     cut_points, cut_faces, line = outlined
     surface = Surface(cut_points, cut_faces)
@@ -973,8 +767,7 @@ def with_loops(outlined, field_path, output, target, scale, rounds, width,
         directions = field(surface, width, None, fixed) \
             * surface.spread(density ** 1.25, 8)[:, None]
         if quads(cut_mesh, field_path, output, directions,
-                 [(*sides[0], edge in held or edge in pinned)
-                  for edge, sides in line],
+                 [(*sides[0], edge in held) for edge, sides in line],
                  target, scale, rounds, width):
             return True
         # Leave out the loops next to the folds and try the others.
@@ -1007,12 +800,21 @@ def main(mesh, field_path, output, target, scale, rounds, size, sharp=""):
         return 2
     width = math.sqrt(Surface(points, faces).area.sum() / target)
 
+    # Lines forced into the finer mesh of a dense surface break up the flow
+    # around them; its curvature alone leads the quads round the hollows.
+    if fine:
+        surface = Surface(points, faces)
+        stretch = stretch_at(surface, points, size) if size else None
+        done = quads(mesh, field_path, output,
+                     field(surface, width, stretch), [], target, scale,
+                     rounds, width)
+        return 0 if done else 3
+
     # First with a loop along every flat sharp line and around every hollow;
     # without, if that breaks down.
     creases = flat_lines(sharp, width) if sharp else []
     base_points, base_faces, held = cut_creases(points, faces, creases, width)
-    value = enclosure(base_points, base_faces, REACH * width,
-                      FINE_SMOOTHING * width if fine else None)
+    value = enclosure(base_points, base_faces, REACH * width)
     if held:
         # hollow outlines stay clear of the sharp lines
         segments = np.concatenate([c[0] for c in creases])
@@ -1032,17 +834,10 @@ def main(mesh, field_path, output, target, scale, rounds, size, sharp=""):
                 outlined = cut_points, cut_faces, kept + line
             else:
                 outlined = base_points, base_faces, held
-        pinned = set()
-        if fine and not held:
-            # Only here are the triangles fine enough to trace a groove.
-            outlined, pinned = add_grooves(
-                outlined or (base_points, base_faces, []), width)
-            if not outlined[2]:
-                outlined = None
         if not outlined:
             continue
         if with_loops(outlined, field_path, output, target, scale, rounds,
-                      width, size, {edge for edge, _ in held}, pinned):
+                      width, size, {edge for edge, _ in held}):
             if held:
                 found = sharpen(output, creases, base_points, width)
                 print(f"flow: {found} of {len(creases)} sharp lines kept",
