@@ -25,7 +25,7 @@ DENSEST = 2.5       # smallest quad edge is 1 / DENSEST of the usual one
 TOLERANCE = 0.1
 # A closed loop of quads goes around every hollow. All lengths in quads.
 REACH = 3.0         # how far to look for surface that encloses a point
-ENCLOSED = 0.04     # this enclosed counts as inside a hollow
+ENCLOSED = 0.08     # this enclosed counts as inside a hollow
 SMOOTHING = 6       # passes over the enclosure values before the outline
 LOOP = 8.0          # shortest outline that gets a loop
 NEAR = 2.0          # quads are smaller this close to a loop
