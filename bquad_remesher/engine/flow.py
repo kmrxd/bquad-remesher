@@ -25,7 +25,9 @@ DENSEST = 2.5       # smallest quad edge is 1 / DENSEST of the usual one
 TOLERANCE = 0.1
 # A closed loop of quads goes around every hollow. All lengths in quads.
 REACH = 3.0         # how far to look for surface that encloses a point
-ENCLOSED = 0.08     # this enclosed counts as inside a hollow
+# This enclosed counts as inside a hollow. Outlines drawn deeper fold the surface
+# less often; the shallower level is tried if none of those is usable.
+ENCLOSED = (0.08, 0.04)
 SMOOTHING = 6       # passes over the enclosure values before the outline
 LOOP = 8.0          # shortest outline that gets a loop
 NEAR = 2.0          # quads are smaller this close to a loop
@@ -260,9 +262,8 @@ def closed_loops(points, line, shortest):
     return [(edge, s) for edge, s in line if edge[0] in keep]
 
 
-def outline_hollows(points, faces, width):
+def outline_hollows(points, faces, value, width):
     """The mesh cut along the outlines of its hollows, and those outlines."""
-    value = enclosure(points, faces, REACH * width) - ENCLOSED
     if not (value > 0).any():
         return None
     points, faces, line = cut(points, faces, value)
@@ -462,6 +463,44 @@ def quads(mesh, field_path, output, directions, rim, target, scale, rounds,
     return best is not None and best <= 0.35
 
 
+def with_loops(outlined, field_path, output, target, scale, rounds, width,
+               size):
+    """Remesh with loops along the outlines. False if none of them works."""
+    cut_points, cut_faces, line = outlined
+    surface = Surface(cut_points, cut_faces)
+    stretch = stretch_at(surface, cut_points, size) if size \
+        else np.ones(len(cut_faces))
+    cut_mesh = field_path + ".obj"
+    with open(cut_mesh, "w", encoding="ascii") as handle:
+        for p in cut_points:
+            handle.write("v %.9g %.9g %.9g\n" % tuple(p))
+        for face in cut_faces:
+            handle.write("f %d %d %d\n" % tuple(i + 1 for i in face))
+    loops = separate(line)
+    for _ in range(3):
+        line = [part for loop in loops for part in loop]
+        print(f"flow: {len(loops)} loops around hollows, {len(line)} edges",
+              flush=True)
+        # Only the size map and the loops themselves change the quad size
+        # here: smaller quads at every bend as well stretches them.
+        fixed, near = along(cut_points, cut_faces, line, width)
+        density = np.where(near, np.maximum(stretch, NEARBY_DENSITY),
+                           stretch)
+        directions = field(surface, width, None, fixed) \
+            * surface.spread(density ** 1.25, 8)[:, None]
+        if quads(cut_mesh, field_path, output, directions,
+                 [sides[0] for _, sides in line],
+                 target, scale, rounds, width):
+            return True
+        # Leave out the loops next to the folds and try the others.
+        kept = away_from_folds(loops, field_path + ".folded", cut_points,
+                               cut_faces, width)
+        if not kept or len(kept) == len(loops):
+            break
+        loops = kept
+    return False
+
+
 def main(mesh, field_path, output, target, scale, rounds, size):
     points, faces = read(mesh)
     if not closed_surface(faces):
@@ -470,41 +509,15 @@ def main(mesh, field_path, output, target, scale, rounds, size):
     width = math.sqrt(Surface(points, faces).area.sum() / target)
 
     # First with a loop around every hollow; without, if that breaks down.
-    outlined = outline_hollows(points, faces, width)
-    if outlined:
-        cut_points, cut_faces, line = outlined
-        surface = Surface(cut_points, cut_faces)
-        stretch = stretch_at(surface, cut_points, size) if size \
-            else np.ones(len(cut_faces))
-        cut_mesh = field_path + ".obj"
-        with open(cut_mesh, "w", encoding="ascii") as handle:
-            for p in cut_points:
-                handle.write("v %.9g %.9g %.9g\n" % tuple(p))
-            for face in cut_faces:
-                handle.write("f %d %d %d\n" % tuple(i + 1 for i in face))
-        loops = separate(line)
-        for _ in range(3):
-            line = [part for loop in loops for part in loop]
-            print(f"flow: {len(loops)} loops around hollows, {len(line)} edges",
-                  flush=True)
-            # Only the size map and the loops themselves change the quad size
-            # here: smaller quads at every bend as well stretches them.
-            fixed, near = along(cut_points, cut_faces, line, width)
-            density = np.where(near, np.maximum(stretch, NEARBY_DENSITY),
-                               stretch)
-            directions = field(surface, width, None, fixed) \
-                * surface.spread(density ** 1.25, 8)[:, None]
-            if quads(cut_mesh, field_path, output, directions,
-                     [sides[0] for _, sides in line],
-                     target, scale, rounds, width):
-                return 0
-            # Leave out the loops next to the folds and try the others.
-            kept = away_from_folds(loops, field_path + ".folded", cut_points,
-                                   cut_faces, width)
-            if not kept or len(kept) == len(loops):
-                break
-            loops = kept
-        print("flow: loops not usable, going on without", flush=True)
+    value = enclosure(points, faces, REACH * width)
+    for level in ENCLOSED:
+        outlined = outline_hollows(points, faces, value - level, width)
+        if not outlined:
+            continue
+        if with_loops(outlined, field_path, output, target, scale, rounds,
+                      width, size):
+            return 0
+        print("flow: loops not usable, going on without them", flush=True)
 
     surface = Surface(points, faces)
     stretch = stretch_at(surface, points, size) if size else None

@@ -892,7 +892,9 @@ class RemeshTest(unittest.TestCase):
         self.settings.target_faces = 1500
         result, log = self.engine_log()
         self.assertIn("loops around hollows", log)
-        self.assertNotIn("loops not usable", log)
+        # the last attempt with loops must be the one that was kept
+        self.assertNotIn("loops not usable",
+                         log.rsplit("loops around hollows", 1)[1])
         found = stats(result)
         self.assertEqual(found["sides"], {4})
         self.assertEqual((found["open"], found["nonmanifold"]), (0, 0))
