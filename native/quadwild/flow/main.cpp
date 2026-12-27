@@ -324,6 +324,17 @@ EXPORT int flow_quads(const char *mesh_path, const char *field_path, double edge
             for (int k = 0; k < 2; ++k)
                 if (!on_rim[q[k]] && !on_rim[q[k + 2]])
                     add(q[k], q[k + 2], 0.25);
+        // The last point of an open line stays where it is: it has a neighbour
+        // on one side only, and the line would shrink towards it.
+        std::vector<int> along(vertices, 0);
+        for (const auto &e : edges)
+            if (on_rim[e.first] && on_rim[e.second]) {
+                ++along[e.first];
+                ++along[e.second];
+            }
+        for (int i = 0; i < vertices; ++i)
+            if (on_rim[i] && along[i] < 2)
+                weight(i) = 0;
         Eigen::MatrixXd moved = Q;
         for (int i = 0; i < vertices; ++i)
             if (weight(i) > 0)

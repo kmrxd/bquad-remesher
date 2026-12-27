@@ -40,6 +40,9 @@ FLAT = 0.6          # a sharp line flatter than this, in quads, gets a loop
 # within these limits.
 DENSE = 100000
 FINE = (20000, 40000)
+# On the finer mesh, lines of quads also run along grooves and ridges.
+CREASE = 0.5        # turning within a quad that makes a crease
+GROOVE = 3.0        # shortest crease that gets a line
 
 
 def library_name():
@@ -794,8 +797,158 @@ def quads(mesh, field_path, output, directions, rim, target, scale, rounds,
     return best is not None and best <= 0.35
 
 
+def crease_points(points, faces, width):
+    """Vertices on the bottom of a groove or the top of a ridge."""
+    n = len(points)
+    normal = np.cross(points[faces[:, 1]] - points[faces[:, 0]],
+                      points[faces[:, 2]] - points[faces[:, 0]])
+    double = np.maximum(np.linalg.norm(normal, axis=1), 1e-30)
+    normal /= double[:, None]
+    mass, at = np.zeros(n), np.zeros((n, 3))
+    for k in range(3):
+        np.add.at(mass, faces[:, k], double / 6)
+        np.add.at(at, faces[:, k], normal * double[:, None])
+    at /= np.maximum(np.linalg.norm(at, axis=1), 1e-30)[:, None]
+
+    sides = {}
+    for f, face in enumerate(faces.tolist()):
+        for k in range(3):
+            sides[face[k], face[(k + 1) % 3]] = f, face[(k + 2) % 3]
+    near = [set() for _ in range(n)]
+    for a, b in sides:
+        near[a].add(b)
+        near[b].add(a)
+
+    # Curvature from the angles between faces, averaged around each vertex.
+    tensor = np.zeros((n, 3, 3))
+    for (a, b), (f, _) in sides.items():
+        if a > b or (b, a) not in sides:
+            continue
+        g, opposite = sides[b, a]
+        edge = points[b] - points[a]
+        length = np.linalg.norm(edge)
+        edge /= max(length, 1e-30)
+        angle = math.acos(max(-1.0, min(1.0, float(normal[f] @ normal[g]))))
+        if (points[opposite] - points[a]) @ normal[f] < 0:
+            angle = -angle
+        part = angle * length * np.outer(edge, edge) / 2
+        tensor[a] += part
+        tensor[b] += part
+    tensor /= np.maximum(mass, 1e-30)[:, None, None]
+    for _ in range(2):
+        tensor = np.array([(tensor[i] + tensor[list(near[i])].mean(0)) / 2
+                           if near[i] else tensor[i] for i in range(n)])
+    value, vector = np.linalg.eigh(tensor)
+    largest = np.argmax(np.abs(value), axis=1)
+    bend = value[np.arange(n), largest]
+    # the largest axis of this tensor runs along the crease
+    across = np.cross(at, vector[np.arange(n), :, largest])
+    across /= np.maximum(np.linalg.norm(across, axis=1), 1e-30)[:, None]
+    other = np.sort(np.abs(value), axis=1)[:, 1]
+    strong = (np.abs(bend) * width > CREASE) & (np.abs(bend) > 2 * other)
+
+    found = set()
+    for i in np.flatnonzero(strong):
+        around = list(near[i])
+        offset = points[around] - points[i]
+        sideways = offset @ across[i]
+        reach = 0.5 * np.linalg.norm(offset, axis=1)
+        beside = bend[around] * np.sign(bend[i])
+        ahead, back = beside[sideways > reach], beside[sideways < -reach]
+        # it bends more here than on either side
+        if len(ahead) and len(back) and max(ahead.max(), back.max()) <= abs(bend[i]):
+            found.add(int(i))
+    return found, near
+
+
+def grooves(points, faces, width, busy):
+    """Paths of mesh edges along the creases, clear of the busy vertices."""
+    found, near = crease_points(points, faces, width)
+
+    def length(a, b):
+        return float(np.linalg.norm(points[a] - points[b]))
+
+    def around(v):
+        two = set(near[v])
+        for w in near[v]:
+            two |= near[w]
+        return two
+
+    seen, paths = set(), []
+    for start in sorted(found):
+        if start in seen:
+            continue
+        seen.add(start)
+        group = [start]
+        for v in group:
+            for w in sorted(around(v)):
+                if w in found and w not in seen:
+                    seen.add(w)
+                    group.append(w)
+        allowed = set(group)
+        for v in group:
+            allowed |= near[v]
+
+        def walk(first):
+            distance, back = {first: 0.0}, {first: None}
+            queue = [(0.0, first)]
+            while queue:
+                here, v = heapq.heappop(queue)
+                if here > distance[v]:
+                    continue
+                for w in near[v]:
+                    if w not in allowed:
+                        continue
+                    there = here + length(v, w) * (1 if w in found else 4)
+                    if there < distance.get(w, math.inf):
+                        distance[w], back[w] = there, v
+                        heapq.heappush(queue, (there, w))
+            return distance, back
+
+        # the longest way through the group, end to end
+        distance, _ = walk(group[0])
+        first = max((v for v in group if v in distance), key=distance.get)
+        distance, back = walk(first)
+        path = [max((v for v in group if v in distance), key=distance.get)]
+        while back[path[-1]] is not None:
+            path.append(back[path[-1]])
+        pieces = [[]]
+        for v in path:
+            if v in busy:
+                pieces.append([])
+            else:
+                pieces[-1].append(v)
+        paths.extend(
+            piece for piece in pieces if len(piece) > 2
+            and sum(map(length, piece, piece[1:])) > GROOVE * width)
+    return paths
+
+
+def add_grooves(outlined, width):
+    """The lines to build along, with the grooves; and the grooves' edges."""
+    points, faces, line = outlined
+    points = np.asarray(points, float)
+    busy = set()
+    if line:
+        ends = np.array([(points[a], points[b]) for (a, b), _ in line])
+        # the loops around hollows already have these
+        busy = set(np.flatnonzero(
+            segment_distance(points, ends)[0] < 2 * width).tolist())
+    sides = {}
+    for k, face in enumerate(faces):
+        for i in range(3):
+            a, b = face[i], face[(i + 1) % 3]
+            sides.setdefault((min(a, b), max(a, b)), []).append((k, i))
+    paths = grooves(points, np.asarray(faces), width, busy)
+    edges = [(min(a, b), max(a, b))
+             for path in paths for a, b in zip(path, path[1:])]
+    print(f"flow: {len(paths)} grooves, {len(edges)} edges", flush=True)
+    return ((outlined[0], faces, list(line) + [(e, sides[e]) for e in edges]),
+            set(edges))
+
+
 def with_loops(outlined, field_path, output, target, scale, rounds, width,
-               size, held=()):
+               size, held=(), pinned=()):
     """Remesh with loops along the outlines. False if none of them works."""
     cut_points, cut_faces, line = outlined
     surface = Surface(cut_points, cut_faces)
@@ -820,7 +973,8 @@ def with_loops(outlined, field_path, output, target, scale, rounds, width,
         directions = field(surface, width, None, fixed) \
             * surface.spread(density ** 1.25, 8)[:, None]
         if quads(cut_mesh, field_path, output, directions,
-                 [(*sides[0], edge in held) for edge, sides in line],
+                 [(*sides[0], edge in held or edge in pinned)
+                  for edge, sides in line],
                  target, scale, rounds, width):
             return True
         # Leave out the loops next to the folds and try the others.
@@ -878,10 +1032,17 @@ def main(mesh, field_path, output, target, scale, rounds, size, sharp=""):
                 outlined = cut_points, cut_faces, kept + line
             else:
                 outlined = base_points, base_faces, held
+        pinned = set()
+        if fine and not held:
+            # Only here are the triangles fine enough to trace a groove.
+            outlined, pinned = add_grooves(
+                outlined or (base_points, base_faces, []), width)
+            if not outlined[2]:
+                outlined = None
         if not outlined:
             continue
         if with_loops(outlined, field_path, output, target, scale, rounds,
-                      width, size, {edge for edge, _ in held}):
+                      width, size, {edge for edge, _ in held}, pinned):
             if held:
                 found = sharpen(output, creases, base_points, width)
                 print(f"flow: {found} of {len(creases)} sharp lines kept",
