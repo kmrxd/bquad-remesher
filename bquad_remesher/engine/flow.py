@@ -29,7 +29,9 @@ REACH = 3.0         # how far to look for surface that encloses a point
 # This enclosed counts as inside a hollow. Outlines drawn deeper fold the surface
 # less often; the shallower level is tried if none of those is usable.
 ENCLOSED = (0.08, 0.04)
-SMOOTHING = 2.0     # the enclosure values are smoothed over about this far
+SMOOTHING = 6       # passes over the enclosure values before the outline
+# The finer triangles of a dense mesh need them smoothed over a distance.
+FINE_SMOOTHING = 2.0
 LOOP = 8.0          # shortest outline that gets a loop
 NEAR = 2.0          # quads are smaller this close to a loop
 NEARBY_DENSITY = 1.3
@@ -166,7 +168,7 @@ def library():
     return loaded
 
 
-def enclosure(points, faces, reach, smoothing):
+def enclosure(points, faces, reach, smoothing=None):
     """How deep in a hollow each vertex sits, smoothed."""
     V = np.ascontiguousarray(points, np.float64)
     F = np.ascontiguousarray(faces, np.int32)
@@ -174,7 +176,14 @@ def enclosure(points, faces, reach, smoothing):
     if library().flow_occlusion(V.ctypes.data, len(V), F.ctypes.data, len(F),
                                 reach, 64, value.ctypes.data):
         return np.zeros(len(V))
-    return diffuse(V, F, value, smoothing)
+    if smoothing:
+        return diffuse(V, F, value, smoothing)
+    a, b = F.ravel(), F[:, [1, 2, 0]].ravel()
+    degree = np.maximum(np.bincount(a, minlength=len(V)), 1)
+    for _ in range(SMOOTHING):
+        around = np.bincount(a, value[b], minlength=len(V)) / degree
+        value = (value + around) / 2
+    return value
 
 
 def diffuse(points, faces, value, distance):
@@ -825,7 +834,8 @@ def with_loops(outlined, field_path, output, target, scale, rounds, width,
 
 def main(mesh, field_path, output, target, scale, rounds, size, sharp=""):
     points, faces = read(mesh)
-    if len(faces) >= DENSE:
+    fine = len(faces) >= DENSE
+    if fine:
         width = math.sqrt(Surface(points, faces).area.sum() / target)
         if sharp and flat_lines(sharp, width):
             # Cutting sharp lines into the finer mesh leaves slivers that the
@@ -848,7 +858,7 @@ def main(mesh, field_path, output, target, scale, rounds, size, sharp=""):
     creases = flat_lines(sharp, width) if sharp else []
     base_points, base_faces, held = cut_creases(points, faces, creases, width)
     value = enclosure(base_points, base_faces, REACH * width,
-                      SMOOTHING * width)
+                      FINE_SMOOTHING * width if fine else None)
     if held:
         # hollow outlines stay clear of the sharp lines
         segments = np.concatenate([c[0] for c in creases])
