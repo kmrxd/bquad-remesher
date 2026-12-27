@@ -118,16 +118,24 @@ def patch_miq():
         text = text.replace(
             dense, "      if (userdefined_constraints[i][j] != 0)\n  " + dense)
         path.write_text(text, encoding="utf-8")
+    # Rounding one integer at a time means a full solve after nearly every one.
+    # Several at once is many times faster.
+    several = "solver.misolver().set_multiple_rounding();"
+    faster = several[:-1] + ", solver.misolver()" \
+        ".set_multiple_rounding_threshold(2.0);"
     old_rounding = "solver.misolver().set_direct_rounding(directRound);"
     old_solve = "solver.solve( C, A, X, B, ids_to_round, 0.0, false, false);"
     if old_rounding not in text and old_solve not in text:
         if "set_multiple_rounding" in text:
+            if faster not in text:
+                path.write_text(text.replace(several, faster),
+                                encoding="utf-8")
             return
         raise SystemExit("miq.cpp: solver calls not found")
     text = text.replace(
         old_rounding,
         "if (directRound) solver.misolver().set_direct_rounding(); "
-        "else solver.misolver().set_multiple_rounding();")
+        "else " + faster)
     text = text.replace(
         old_solve, "solver.solve( C, A, X, B, ids_to_round, 0.0, false);")
     path.write_text(text, encoding="utf-8")

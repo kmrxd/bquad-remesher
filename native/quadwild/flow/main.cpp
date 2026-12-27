@@ -109,7 +109,7 @@ EXPORT int flow_quads(const char *mesh_path, const char *field_path, double edge
     }
     const double diagonal = (V.colwise().maxCoeff() - V.colwise().minCoeff()).norm();
     igl::copyleft::comiso::miq(V, F, P1, P2, UV, FUV, diagonal / edge,
-                               5.0, false, 5, 5, true, true,
+                               5.0, false, hard.empty() ? 2 : 5, 5, true, true,
                                std::vector<int>(), hard);
 
     // Faces folded over in the parametrisation leave holes in the quads; the
