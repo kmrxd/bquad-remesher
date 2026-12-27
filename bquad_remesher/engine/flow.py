@@ -697,8 +697,8 @@ def quads(mesh, field_path, output, directions, rim, target, scale, rounds,
         for d in directions:
             handle.write("%.6f %.6f %.6f\n" % tuple(d))
     with open(field_path + ".rim", "w", encoding="ascii") as handle:
-        for face, side in rim:
-            handle.write(f"{face} {side}\n")
+        for face, side, hold in rim:
+            handle.write(f"{face} {side} {int(hold)}\n")
 
     flow_quads = library().flow_quads
     edge = 0.7 * scale * width
@@ -753,7 +753,7 @@ def with_loops(outlined, field_path, output, target, scale, rounds, width,
         directions = field(surface, width, None, fixed) \
             * surface.spread(density ** 1.25, 8)[:, None]
         if quads(cut_mesh, field_path, output, directions,
-                 [sides[0] for _, sides in line],
+                 [(*sides[0], edge in held) for edge, sides in line],
                  target, scale, rounds, width):
             return True
         # Leave out the loops next to the folds and try the others.

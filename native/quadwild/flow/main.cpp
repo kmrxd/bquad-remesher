@@ -66,8 +66,8 @@ EXPORT int flow_occlusion(const double *points, int point_count,
 
 // The field file holds one direction per face; its length is the wanted
 // density there (1 = the given quad edge, 2 = half of it). A file of the same
-// name plus ".rim" may list mesh edges, as "face edge" pairs, that must become
-// grid lines.
+// name plus ".rim" may list mesh edges, as "face edge hold" rows, that must
+// become grid lines; with hold set, the points stay on the edge to the end.
 // Returns the number of quads, or a negative number on failure.
 EXPORT int flow_quads(const char *mesh_path, const char *field_path, double edge,
                       int relax_rounds, const char *out_path)
@@ -94,15 +94,17 @@ EXPORT int flow_quads(const char *mesh_path, const char *field_path, double edge
     if (!in)
         return -2;
     std::vector<std::vector<int>> hard;
-    std::vector<std::array<int, 2>> rim;
+    std::vector<std::array<int, 2>> rim, held;
     {
         std::ifstream marks(std::string(field_path) + ".rim");
-        int f, e;
-        while (marks >> f >> e) {
+        int f, e, hold;
+        while (marks >> f >> e >> hold) {
             if (f < 0 || f >= n || e < 0 || e > 2)
                 return -2;
             hard.push_back({f, e});
             rim.push_back({F(f, e), F(f, (e + 1) % 3)});
+            if (hold)
+                held.push_back(rim.back());
         }
     }
     const double diagonal = (V.colwise().maxCoeff() - V.colwise().minCoeff()).norm();
@@ -189,8 +191,16 @@ EXPORT int flow_quads(const char *mesh_path, const char *field_path, double edge
     // which evens out the quads that were squeezed against a line.
     const int rounds = relax_rounds + (rim.empty() ? 0 : relax_rounds / 2);
     for (int round = 0; round < rounds; ++round) {
-        if (round == relax_rounds)
-            on_rim.assign(vertices, 0);
+        if (round == relax_rounds) {
+            // only the marked lines that have to stay sharp keep their points
+            rim = held;
+            for (int i = 0; i < vertices; ++i)
+                if (on_rim[i]) {
+                    double distance;
+                    to_rim(Q.row(i), distance);
+                    on_rim[i] = distance < 0.02 * edge;
+                }
+        }
         Eigen::MatrixXd sum = Eigen::MatrixXd::Zero(vertices, 3);
         Eigen::VectorXd weight = Eigen::VectorXd::Zero(vertices);
         auto add = [&](int a, int b, double w) {
