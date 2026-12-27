@@ -193,7 +193,20 @@ def sculpted(mesh, sharp):
     return marked < 0.01 * len(turn) and np.mean(turn > 1 - 1e-7) < 0.5
 
 
-def follow_flow(job, base, has_features):
+def write_edges(mesh, sharp, path):
+    """Write the two ends of every sharp edge, for the flow method."""
+    points, faces = flow.read(mesh)
+    with open(sharp, encoding="ascii") as handle:
+        rows = handle.read().split()[1:]
+    with open(path, "w", encoding="ascii") as handle:
+        for row in rows:
+            _, face, side = map(int, row.split(","))
+            a, b = faces[face][side], faces[face][(side + 1) % 3]
+            handle.write("%.9g %.9g %.9g %.9g %.9g %.9g\n"
+                         % (*points[a], *points[b]))
+
+
+def follow_flow(job, base, has_features, edges=""):
     """Curvature-following quads where the surface allows them, else None."""
     if has_features or drawn_guides(job.get("guides")) \
             or not (job["preprocess"] and job["target_faces"]):
@@ -206,7 +219,7 @@ def follow_flow(job, base, has_features):
         [sys.executable, os.path.join(HERE, "flow.py"), base + "_rem.obj",
          base + "_flow.rosy", output, str(job["target_faces"]),
          str(job["scale"]), "30" if job["smooth"] else "0",
-         job.get("size") or ""],
+         job.get("size") or "", edges],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
     log = done.stdout.decode(errors="replace").splitlines()
     print("\n".join(line for line in log if line.startswith("flow"))
@@ -275,7 +288,8 @@ def run(job):
         with open("no.sharp", "w", encoding="ascii") as handle:
             handle.write("0\n")
         preprocess(False, "no.sharp")
-        result = follow_flow(job, base, False)
+        write_edges(mesh, sharp, "sharp.edges")
+        result = follow_flow(job, base, False, "sharp.edges")
         if result:
             return result
     preprocess(has_features, sharp)

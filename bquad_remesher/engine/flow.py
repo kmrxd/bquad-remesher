@@ -9,6 +9,7 @@ Usage: python flow.py MESH FIELD OUTPUT TARGET SCALE ROUNDS SIZE
 SIZE is the add-on's size map, or empty for quads of one size.
 """
 import ctypes
+import heapq
 import math
 import os
 import platform
@@ -32,6 +33,7 @@ SMOOTHING = 6       # passes over the enclosure values before the outline
 LOOP = 8.0          # shortest outline that gets a loop
 NEAR = 2.0          # quads are smaller this close to a loop
 NEARBY_DENSITY = 1.3
+FLAT = 0.6          # a sharp line flatter than this, in quads, gets a loop
 
 
 def library_name():
@@ -291,8 +293,11 @@ def separate(line):
     return list(loops.values())
 
 
-def away_from_folds(loops, path, points, faces, width):
-    """The loops without the nearest one to each folded face."""
+def away_from_folds(loops, path, points, faces, width, held=()):
+    """The loops without the nearest one to each folded face.
+
+    Loops along sharp lines, with edges in held, only go once no other can.
+    """
     try:
         with open(path, encoding="ascii") as handle:
             folded = [int(text) for text in handle.read().split()]
@@ -303,12 +308,271 @@ def away_from_folds(loops, path, points, faces, width):
     vertices = [points[sorted({v for edge, _ in loop for v in edge})]
                 for loop in loops]
     drop = set()
+    sharp = {k for k, loop in enumerate(loops)
+             if any(edge in held for edge, _ in loop)}
+    if len(sharp) < len(loops):
+        for k in sharp:
+            vertices[k] = vertices[k] + 1e9
     for centre in points[np.array(faces)[folded]].mean(1):
         distance = [np.linalg.norm(v - centre, axis=1).min() for v in vertices]
         nearest = int(np.argmin(distance))
         if distance[nearest] < REACH * width:
             drop.add(nearest)
     return [loop for k, loop in enumerate(loops) if k not in drop]
+
+
+def segment_distance(points, segments):
+    """Distance from each point to the nearest segment, and the point there."""
+    a, ab = segments[:, 0], segments[:, 1] - segments[:, 0]
+    squared = np.maximum((ab ** 2).sum(1), 1e-30)
+    distance = np.zeros(len(points))
+    nearest = np.zeros((len(points), 3))
+    for i, p in enumerate(points):
+        t = np.clip(((p - a) * ab).sum(1) / squared, 0, 1)
+        d = np.linalg.norm(a + ab * t[:, None] - p, axis=1)
+        k = d.argmin()
+        distance[i] = d[k]
+        nearest[i] = a[k] + ab[k] * t[k]
+    return distance, nearest
+
+
+def flat_lines(path, width):
+    """The long, flat lines among the sharp edges listed in path.
+
+    Each row of the file holds the two ends of one edge. Returns a list of
+    (segments, centre, normal of the plane).
+    """
+    try:
+        rows = np.loadtxt(path, ndmin=2)
+    except (OSError, ValueError):
+        return []
+    if rows.shape[1] != 6:
+        return []
+    parent, ends = {}, []
+
+    def root(v):
+        while parent.setdefault(v, v) != v:
+            parent[v] = parent[parent[v]]
+            v = parent[v]
+        return v
+
+    for row in rows:
+        a, b = tuple(row[:3]), tuple(row[3:])
+        parent[root(a)] = root(b)
+        ends.append((a, b))
+    chains = {}
+    for a, b in ends:
+        chains.setdefault(root(a), []).append((a, b))
+    out = []
+
+    def add(segments, centre, normal):
+        # The two edges of a small step are one line: join it to a line in the
+        # same plane that runs alongside.
+        for k, (other, at, axis) in enumerate(out):
+            if abs(normal @ axis) > 0.95 \
+                    and abs((centre - at) @ axis) < FLAT * width \
+                    and segment_distance(segments[:, 0], other)[0].max() \
+                    < 1.2 * width:
+                joined = np.concatenate([other, segments])
+                out[k] = (joined, joined.reshape(-1, 3).mean(0), axis)
+                return
+        out.append((segments, centre, normal))
+
+    for chain in chains.values():
+        segments = np.array(chain)
+        if np.linalg.norm(segments[:, 1] - segments[:, 0], axis=1).sum() \
+                < LOOP * width:
+            continue
+        ring = segments.reshape(-1, 3)
+        centre = ring.mean(0)
+        normal = np.linalg.svd(ring - centre, full_matrices=False)[2][2]
+        if np.abs((ring - centre) @ normal).max() < FLAT * width:
+            add(segments, centre, normal)
+    return out
+
+
+def cut_creases(points, faces, creases, width):
+    """Cut a closed loop into the mesh along each flat sharp line."""
+    done = []
+    for segments, centre, normal in creases:
+        distance = segment_distance(points, segments)[0]
+        value = np.where(distance < 3 * width, (points - centre) @ normal, 1.0)
+        new_points, new_faces, line = cut(points, faces, value)
+        ids = sorted({v for edge, _ in line for v in edge})
+        if not ids:
+            continue
+        near = dict(zip(ids, segment_distance(new_points[ids], segments)[0]))
+        line = [part for part in line
+                if max(near[v] for v in part[0]) < 1.5 * width]
+        line = closed_loops(new_points, line, LOOP * width)
+        if line and closed_surface(new_faces):
+            points, faces = new_points, new_faces
+            done.append([edge for edge, _ in line])
+    # sides are looked up last: a later cut renumbers the faces
+    sides = {}
+    for k, face in enumerate(faces):
+        for i in range(3):
+            a, b = face[i], face[(i + 1) % 3]
+            sides.setdefault((min(a, b), max(a, b)), []).append((k, i))
+    line = [(edge, sides[edge]) for loop in done for edge in loop
+            if edge in sides]
+    return points, faces, line
+
+
+def ring_in(points, faces, segments, centre, normal, width, band=0.45):
+    """The closed loop of quad edges running along a sharp line, or None.
+
+    Returns a dict giving the two loop neighbours of each of its vertices.
+    """
+    height = (points - centre) @ normal
+    close = np.flatnonzero(np.abs(height) < band * width)
+    if not len(close):
+        return None
+    distance = segment_distance(points[close], segments)[0]
+    on = {int(v) for v in close[distance < width]}
+    near = {v: set() for v in on}
+    for face in faces:
+        for i in range(len(face)):
+            a, b = face[i - 1], face[i]
+            if a in on and b in on:
+                near[a].add(b)
+                near[b].add(a)
+    loose = [v for v in near if len(near[v]) < 2]
+    while loose:
+        v = loose.pop()
+        for u in near.pop(v, ()):
+            near[u].discard(v)
+            if len(near[u]) == 1:
+                loose.append(u)
+    if not near:
+        return None
+
+    # Where rows touch there are cross links: take the way round that stays
+    # closest to the sharp line.
+    ids = sorted(near)
+    off = dict(zip(ids, segment_distance(points[ids], segments)[0]))
+    start = min(ids, key=lambda v: (len(near[v]), off[v]))
+    for first in sorted(near[start], key=off.get):
+        came, queue = {first: None}, [(0.0, first)]
+        while queue:
+            cost, v = heapq.heappop(queue)
+            if v == start:
+                break
+            for u in near[v]:
+                if u not in came and (v, u) != (first, start):
+                    came[u] = v
+                    step = np.linalg.norm(points[u] - points[v])
+                    heapq.heappush(queue, (cost + step + 4 * off[u], u))
+        if start not in came:
+            continue
+        loop = [start]
+        while came[loop[-1]] is not None:
+            loop.append(came[loop[-1]])
+        # it has to go all the way round, not just back and forth
+        u_axis, v_axis = np.linalg.svd(np.eye(3) - np.outer(normal, normal))[0].T[:2]
+        angle = [math.atan2((points[v] - centre) @ v_axis,
+                            (points[v] - centre) @ u_axis) for v in loop]
+        turned = sum((angle[i] - angle[i - 1] + math.pi) % (2 * math.pi)
+                     - math.pi for i in range(len(angle)))
+        if abs(turned) > math.pi:
+            return {v: {loop[i - 1], loop[(i + 1) % len(loop)]}
+                    for i, v in enumerate(loop)}
+    return None
+
+
+def sharpen(path, creases, surface_points, width):
+    """Put the quads along each flat sharp line back onto its edges.
+
+    A small step has two edges, one above the other. The loop there is split in
+    two, with a narrow strip of quads between them. Returns how many lines
+    ended up on a loop.
+    """
+    points, faces = read(path)
+    points = list(points)
+    faces = [list(f) for f in faces]
+    found = 0
+    for segments, centre, normal in creases:
+        current = np.array(points)
+        # a narrower band leaves out neighbouring rows that came close
+        near = None
+        for band in (0.45, 0.35, 0.25, 0.6):
+            near = ring_in(current, faces, segments, centre, normal, width, band)
+            if near:
+                break
+        if not near:
+            continue
+        found += 1
+        ids = sorted(near)
+
+        def radial(p):
+            height = (p - centre) @ normal
+            across = p - centre - np.multiply.outer(height, normal)
+            radius = np.linalg.norm(across, axis=-1)
+            return height, radius, across / np.maximum(radius, 1e-30)[..., None]
+
+        edge_points = segments.reshape(-1, 3)
+        _, edge_radius, edge_way = radial(edge_points)
+        height, radius, way = radial(surface_points)
+        beside = [(np.abs(np.abs(height) - 1.1 * width) < 0.4 * width)
+                  & (height * side > 0) for side in (1, -1)]
+        inner, outer, lean = [], [], []
+        for v in ids:
+            _, r, e = radial(current[v])
+            # the same direction from the middle of the ring, within a quad
+            limit = math.cos(min(width / max(r, width), 1.0))
+            local = edge_radius[edge_way @ e > limit]
+            if not len(local):
+                local = np.array([r])
+            inner.append(local.min())
+            outer.append(local.max())
+            sides = [radius[b & (way @ e > limit) & (np.abs(radius - r) < 2 * width)]
+                     for b in beside]
+            if len(sides[0]) and len(sides[1]):
+                lean.append(sides[0].mean() - sides[1].mean())
+        step = np.median(np.array(outer) - np.array(inner))
+        if step < 0.15 * width or not lean:
+            for v, p in zip(ids, segment_distance(current[ids], segments)[1]):
+                points[v] = p
+            continue
+        wider = 1 if np.median(lean) > 0 else -1
+
+        # which side of the loop each touching face lies on
+        heights = (current - centre) @ normal
+        side = {}
+        for k, face in enumerate(faces):
+            if any(v in near for v in face):
+                rest = [heights[v] for v in face if v not in near]
+                if not rest:
+                    break
+                side[k] = 1 if sum(rest) > 0 else -1
+        else:
+            twin = {}
+            for v, low, high in zip(ids, inner, outer):
+                _, r, e = radial(current[v])
+                level = current[v] - (heights[v] * normal)
+                first, second = ((high, low) if wider > 0 else (low, high))
+                points[v] = level + e * (first - r)
+                twin[v] = len(points)
+                points.append(level + e * (second - r))
+            strip = []
+            for k, s in side.items():
+                face = faces[k]
+                if s > 0:
+                    for i in range(len(face)):
+                        a, b = face[i - 1], face[i]
+                        if a in near and b in near[a]:
+                            strip.append([b, a, twin[a], twin[b]])
+            for k, s in side.items():
+                if s < 0:
+                    faces[k] = [twin.get(v, v) for v in faces[k]]
+            faces.extend(strip)
+
+    with open(path, "w", encoding="utf-8") as handle:
+        for p in points:
+            handle.write("v %.9g %.9g %.9g\n" % tuple(p))
+        for face in faces:
+            handle.write("f " + " ".join(str(v + 1) for v in face) + "\n")
+    return found
 
 
 def along(points, faces, line, width):
@@ -464,7 +728,7 @@ def quads(mesh, field_path, output, directions, rim, target, scale, rounds,
 
 
 def with_loops(outlined, field_path, output, target, scale, rounds, width,
-               size):
+               size, held=()):
     """Remesh with loops along the outlines. False if none of them works."""
     cut_points, cut_faces, line = outlined
     surface = Surface(cut_points, cut_faces)
@@ -479,8 +743,8 @@ def with_loops(outlined, field_path, output, target, scale, rounds, width,
     loops = separate(line)
     for _ in range(3):
         line = [part for loop in loops for part in loop]
-        print(f"flow: {len(loops)} loops around hollows, {len(line)} edges",
-              flush=True)
+        print(f"flow: {len(loops)} loops around hollows and sharp lines, "
+              f"{len(line)} edges", flush=True)
         # Only the size map and the loops themselves change the quad size
         # here: smaller quads at every bend as well stretches them.
         fixed, near = along(cut_points, cut_faces, line, width)
@@ -494,28 +758,52 @@ def with_loops(outlined, field_path, output, target, scale, rounds, width,
             return True
         # Leave out the loops next to the folds and try the others.
         kept = away_from_folds(loops, field_path + ".folded", cut_points,
-                               cut_faces, width)
+                               cut_faces, width, held)
         if not kept or len(kept) == len(loops):
             break
         loops = kept
     return False
 
 
-def main(mesh, field_path, output, target, scale, rounds, size):
+def main(mesh, field_path, output, target, scale, rounds, size, sharp=""):
     points, faces = read(mesh)
     if not closed_surface(faces):
         print("flow: not one closed surface", flush=True)
         return 2
     width = math.sqrt(Surface(points, faces).area.sum() / target)
 
-    # First with a loop around every hollow; without, if that breaks down.
-    value = enclosure(points, faces, REACH * width)
-    for level in ENCLOSED:
-        outlined = outline_hollows(points, faces, value - level, width)
+    # First with a loop along every flat sharp line and around every hollow;
+    # without, if that breaks down.
+    creases = flat_lines(sharp, width) if sharp else []
+    base_points, base_faces, held = cut_creases(points, faces, creases, width)
+    value = enclosure(base_points, base_faces, REACH * width)
+    if held:
+        # hollow outlines stay clear of the sharp lines
+        segments = np.concatenate([c[0] for c in creases])
+        value[segment_distance(base_points, segments)[0] < 2 * width] = 0.0
+    for level in ENCLOSED + ((None,) if held else ()):
+        outlined = outline_hollows(base_points, base_faces,
+                                   value - (level or np.inf), width)
+        if held:
+            if outlined:
+                cut_points, cut_faces, line = outlined
+                sides = {}
+                for k, face in enumerate(cut_faces):
+                    for i in range(3):
+                        a, b = face[i], face[(i + 1) % 3]
+                        sides.setdefault((min(a, b), max(a, b)), []).append((k, i))
+                kept = [(edge, sides[edge]) for edge, _ in held if edge in sides]
+                outlined = cut_points, cut_faces, kept + line
+            else:
+                outlined = base_points, base_faces, held
         if not outlined:
             continue
         if with_loops(outlined, field_path, output, target, scale, rounds,
-                      width, size):
+                      width, size, {edge for edge, _ in held}):
+            if held:
+                found = sharpen(output, creases, base_points, width)
+                print(f"flow: {found} of {len(creases)} sharp lines kept",
+                      flush=True)
             return 0
         print("flow: loops not usable, going on without them", flush=True)
 
@@ -529,4 +817,4 @@ def main(mesh, field_path, output, target, scale, rounds, size):
 if __name__ == "__main__":
     args = sys.argv[1:]
     sys.exit(main(args[0], args[1], args[2], int(args[3]), float(args[4]),
-                  int(args[5]), args[6]))
+                  int(args[5]), args[6], *args[7:8]))

@@ -900,6 +900,47 @@ class RemeshTest(unittest.TestCase):
         self.assertEqual((found["open"], found["nonmanifold"]), (0, 0))
 
     @unittest.skipUnless(os.environ.get("CI"), "needs the engine built from this source")
+    def test_small_step_on_a_dense_shape_is_kept(self):
+        # a long rounded tube that drops to a slightly smaller one
+        bm = bmesh.new()
+        around, along = 200, 300
+        rows = []
+        profile = [(1.0, 3.0 * i / along) for i in range(along + 1)]
+        profile += [(0.9, 3.0 + 3.0 * i / along) for i in range(along + 1)]
+        for radius, height in profile:
+            radius += 0.08 * math.sin(1.1 * height)  # curved, as a sculpt is
+            rows.append([bm.verts.new((
+                radius * math.cos(2 * math.pi * k / around),
+                radius * math.sin(2 * math.pi * k / around), height))
+                for k in range(around)])
+        for low, high in zip(rows, rows[1:]):
+            for k in range(around):
+                bm.faces.new((low[k], low[k - 1], high[k - 1], high[k]))
+        for row, height, turn in ((rows[0], -0.5, 1), (rows[-1], 6.45, -1)):
+            tip = bm.verts.new((0, 0, height))
+            for k in range(around):
+                bm.faces.new((row[k - 1], row[k], tip)[::turn])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        mesh = bpy.data.meshes.new("step")
+        bm.to_mesh(mesh)
+        bm.free()
+        obj = bpy.data.objects.new("step", mesh)
+        bpy.context.collection.objects.link(obj)
+        bpy.context.view_layer.objects.active = obj
+        obj.select_set(True)
+        self.settings.target_faces = 1500
+        result, log = self.engine_log()
+        # the two edges of the step make one line; each end has a rim as well
+        self.assertIn("3 of 3 sharp lines kept", log)
+        found = stats(result)
+        self.assertEqual(found["sides"], {4})
+        self.assertEqual((found["open"], found["nonmanifold"]), (0, 0))
+        radii = [math.hypot(v.co.x, v.co.y) for v in result.data.vertices
+                 if abs(v.co.z - 3.0) < 0.03]
+        self.assertGreater(sum(r > 0.96 for r in radii), 20)
+        self.assertGreater(sum(r < 0.92 for r in radii), 20)
+
+    @unittest.skipUnless(os.environ.get("CI"), "needs the engine built from this source")
     def test_dense_hard_edged_shape_keeps_its_edges(self):
         bpy.ops.mesh.primitive_cube_add()
         mesh = bpy.context.active_object.data
