@@ -30,6 +30,8 @@ REACH = 3.0         # how far to look for surface that encloses a point
 # less often; the shallower level is tried if none of those is usable.
 ENCLOSED = (0.08, 0.04)
 SMOOTHING = 6       # passes over the enclosure values before the outline
+# The finer triangles of a dense mesh need them smoothed over a distance.
+FINE_SMOOTHING = 2.0
 LOOP = 8.0          # shortest outline that gets a loop
 NEAR = 2.0          # quads are smaller this close to a loop
 NEARBY_DENSITY = 1.3
@@ -38,6 +40,9 @@ FLAT = 0.6          # a sharp line flatter than this, in quads, gets a loop
 # within these limits.
 DENSE = 100000
 FINE = (20000, 40000)
+# On the finer mesh the loop of a hollow runs along the edge where it begins.
+RIM = 3.0           # how far beyond the hollow to look for that edge, in quads
+SHARPNESS = 4.0     # how strongly the loop is drawn to a bend
 
 
 def library_name():
@@ -166,7 +171,7 @@ def library():
     return loaded
 
 
-def enclosure(points, faces, reach):
+def enclosure(points, faces, reach, smoothing=None):
     """How deep in a hollow each vertex sits, smoothed."""
     V = np.ascontiguousarray(points, np.float64)
     F = np.ascontiguousarray(faces, np.int32)
@@ -174,12 +179,210 @@ def enclosure(points, faces, reach):
     if library().flow_occlusion(V.ctypes.data, len(V), F.ctypes.data, len(F),
                                 reach, 64, value.ctypes.data):
         return np.zeros(len(V))
+    if smoothing:
+        return diffuse(V, F, value, smoothing)
     a, b = F.ravel(), F[:, [1, 2, 0]].ravel()
     degree = np.maximum(np.bincount(a, minlength=len(V)), 1)
     for _ in range(SMOOTHING):
         around = np.bincount(a, value[b], minlength=len(V)) / degree
         value = (value + around) / 2
     return value
+
+
+def diffuse(points, faces, value, distance):
+    """The values spread over about this distance, however fine the triangles.
+
+    One implicit step of heat flow: (mass + distance^2 L) x = mass value.
+    """
+    n = len(points)
+    mass = np.zeros(n)
+    first, second, weight = [], [], []
+    area = np.linalg.norm(np.cross(
+        points[faces[:, 1]] - points[faces[:, 0]],
+        points[faces[:, 2]] - points[faces[:, 0]]), axis=1) / 2
+    for corner in range(3):
+        a, b, c = (faces[:, (corner + k) % 3] for k in range(3))
+        u, v = points[a] - points[c], points[b] - points[c]
+        cotangent = (u * v).sum(1) / np.maximum(
+            np.linalg.norm(np.cross(u, v), axis=1), 1e-30)
+        first.append(a)
+        second.append(b)
+        weight.append(np.clip(cotangent, 0.01, 20.0) / 2)
+        np.add.at(mass, a, area / 3)
+    I, J = np.concatenate(first), np.concatenate(second)
+    W = np.concatenate(weight) * distance ** 2
+    mass = np.maximum(mass, 1e-30)
+    diagonal = mass + np.bincount(I, W, n) + np.bincount(J, W, n)
+
+    def apply(x):
+        gap = W * (x[I] - x[J])
+        return mass * x + np.bincount(I, gap, n) - np.bincount(J, gap, n)
+
+    x = np.array(value, float)
+    rest = mass * value - apply(x)
+    z = rest / diagonal
+    step = z.copy()
+    old = rest @ z
+    limit = 1e-7 * np.linalg.norm(mass * value)
+    for _ in range(2000):
+        if np.linalg.norm(rest) <= limit or old == 0:
+            break
+        image = apply(step)
+        along = old / (step @ image)
+        x += along * step
+        rest -= along * image
+        z = rest / diagonal
+        new = rest @ z
+        step = z + new / old * step
+        old = new
+    return x
+
+
+def bulge(points, faces):
+    """Mean curvature at each vertex, positive where the surface is convex."""
+    n = len(points)
+    normal = np.cross(points[faces[:, 1]] - points[faces[:, 0]],
+                      points[faces[:, 2]] - points[faces[:, 0]])
+    double = np.maximum(np.linalg.norm(normal, axis=1), 1e-30)
+    normal /= double[:, None]
+    mass, total = np.zeros(n), np.zeros(n)
+    sides = {}
+    for f, face in enumerate(faces.tolist()):
+        for k in range(3):
+            sides[face[k], face[(k + 1) % 3]] = f, face[(k + 2) % 3]
+            mass[face[k]] += double[f] / 6
+    for (a, b), (f, _) in sides.items():
+        if a > b or (b, a) not in sides:
+            continue
+        g, opposite = sides[b, a]
+        angle = math.acos(max(-1.0, min(1.0, float(normal[f] @ normal[g]))))
+        if (points[opposite] - points[a]) @ normal[f] > 0:
+            angle = -angle
+        part = angle * np.linalg.norm(points[b] - points[a]) / 4
+        total[a] += part
+        total[b] += part
+    return total / np.maximum(mass, 1e-30)
+
+
+def min_cut(links, count):
+    """Nodes on the side of node 0 of the cheapest cut from node 0 to node 1.
+
+    links maps (a, b), a < b, to the cost of separating them (Dinic).
+    """
+    room = [{} for _ in range(count)]
+    for (a, b), cost in links.items():
+        room[a][b] = room[a].get(b, 0.0) + cost
+        room[b][a] = room[b].get(a, 0.0) + cost
+    small = 1e-12
+    while True:
+        level = [-1] * count
+        level[0] = 0
+        order = [0]
+        for v in order:
+            for w, left in room[v].items():
+                if left > small and level[w] < 0:
+                    level[w] = level[v] + 1
+                    order.append(w)
+        if level[1] < 0:
+            return {v for v in range(count) if level[v] >= 0}
+        ahead = [list(room[v]) for v in range(count)]
+        while True:
+            path = [0]
+            while path and path[-1] != 1:
+                v = path[-1]
+                while ahead[v]:
+                    w = ahead[v][-1]
+                    if room[v][w] > small and level[w] == level[v] + 1:
+                        path.append(w)
+                        break
+                    ahead[v].pop()
+                else:
+                    path.pop()
+                    level[v] = -1
+            if not path:
+                break
+            flow = min(room[a][b] for a, b in zip(path, path[1:]))
+            for a, b in zip(path, path[1:]):
+                room[a][b] -= flow
+                room[b][a] += flow
+
+
+def rims(points, faces, value, level, width):
+    """Positive inside the edge where each hollow begins, negative outside.
+
+    A hollow is found where the enclosure is above level. Its edge is the
+    cheapest closed cut around that core, within reach of it, where cutting
+    along a bend that opens into the hollow costs little: one line per hollow.
+    """
+    points = np.asarray(points, float)
+    F = np.asarray(faces)
+    centre = points[F].mean(1)
+    bend = bulge(points, F)
+    sides = {}
+    for f, face in enumerate(F.tolist()):
+        for k in range(3):
+            a, b = face[k], face[(k + 1) % 3]
+            sides.setdefault((min(a, b), max(a, b)), []).append(f)
+    near = [[] for _ in range(len(F))]
+    for (a, b), pair in sides.items():
+        if len(pair) != 2:
+            continue
+        length = float(np.linalg.norm(points[a] - points[b]))
+        strength = max(float(bend[a] + bend[b]) / 2, 0.0) * width
+        cost = length * math.exp(-SHARPNESS * strength)
+        f, g = pair
+        near[f].append((g, cost))
+        near[g].append((f, cost))
+
+    deep = value[F].mean(1) > level
+    seen, cores = set(), []
+    for start in np.flatnonzero(deep).tolist():
+        if start in seen:
+            continue
+        seen.add(start)
+        core = [start]
+        for f in core:
+            for g, _ in near[f]:
+                if deep[g] and g not in seen:
+                    seen.add(g)
+                    core.append(g)
+        cores.append(core)
+
+    inside = np.zeros(len(F), bool)
+    for core in cores:
+        own = set(core)
+        distance = {f: 0.0 for f in core}
+        queue = [(0.0, f) for f in core]
+        heapq.heapify(queue)
+        while queue:
+            here, f = heapq.heappop(queue)
+            if here > distance[f]:
+                continue
+            for g, _ in near[f]:
+                there = here + float(np.linalg.norm(centre[f] - centre[g]))
+                if there <= RIM * width and there < distance.get(g, math.inf):
+                    distance[g] = there
+                    heapq.heappush(queue, (there, g))
+        # node 0 is the core, node 1 everything out of reach or in another
+        band = [f for f in distance if not deep[f]]
+        node = {f: i + 2 for i, f in enumerate(band)}
+        node.update((f, 0) for f in core)
+        links = {}
+        for f in core + band:
+            for g, cost in near[f]:
+                a, b = node[f], node.get(g, 1)
+                if a != b and (g not in node or f < g):
+                    key = min(a, b), max(a, b)
+                    links[key] = links.get(key, 0.0) + cost
+        reached = min_cut(links, len(band) + 2)
+        inside[list(own)] = True
+        inside[[f for f in band if node[f] in reached]] = True
+
+    share, count = np.zeros(len(points)), np.zeros(len(points))
+    for k in range(3):
+        np.add.at(share, F[:, k], np.where(inside, 1.0, -1.0))
+        np.add.at(count, F[:, k], 1)
+    return diffuse(points, F, share / np.maximum(count, 1), 0.4 * width)
 
 
 def cut(points, faces, value):
@@ -742,7 +945,7 @@ def quads(mesh, field_path, output, directions, rim, target, scale, rounds,
 
 
 def with_loops(outlined, field_path, output, target, scale, rounds, width,
-               size, held=()):
+               size, held=(), fine=False):
     """Remesh with loops along the outlines. False if none of them works."""
     cut_points, cut_faces, line = outlined
     surface = Surface(cut_points, cut_faces)
@@ -759,12 +962,14 @@ def with_loops(outlined, field_path, output, target, scale, rounds, width,
         line = [part for loop in loops for part in loop]
         print(f"flow: {len(loops)} loops around hollows and sharp lines, "
               f"{len(line)} edges", flush=True)
-        # Only the size map and the loops themselves change the quad size
-        # here: smaller quads at every bend as well stretches them.
+        # On the finer mesh quads also get smaller where the surface bends, or
+        # the small shapes beside the loops are lost. On the coarse one that
+        # stretches them, so only the size map and the loops count there.
         fixed, near = along(cut_points, cut_faces, line, width)
         density = np.where(near, np.maximum(stretch, NEARBY_DENSITY),
                            stretch)
-        directions = field(surface, width, None, fixed) \
+        directions = field(surface, width,
+                           np.ones(len(cut_faces)) if fine else None, fixed) \
             * surface.spread(density ** 1.25, 8)[:, None]
         if quads(cut_mesh, field_path, output, directions,
                  [(*sides[0], edge in held) for edge, sides in line],
@@ -800,28 +1005,23 @@ def main(mesh, field_path, output, target, scale, rounds, size, sharp=""):
         return 2
     width = math.sqrt(Surface(points, faces).area.sum() / target)
 
-    # Lines forced into the finer mesh of a dense surface break up the flow
-    # around them; its curvature alone leads the quads round the hollows.
-    if fine:
-        surface = Surface(points, faces)
-        stretch = stretch_at(surface, points, size) if size else None
-        done = quads(mesh, field_path, output,
-                     field(surface, width, stretch), [], target, scale,
-                     rounds, width)
-        return 0 if done else 3
-
     # First with a loop along every flat sharp line and around every hollow;
     # without, if that breaks down.
     creases = flat_lines(sharp, width) if sharp else []
     base_points, base_faces, held = cut_creases(points, faces, creases, width)
-    value = enclosure(base_points, base_faces, REACH * width)
+    value = enclosure(base_points, base_faces, REACH * width,
+                      FINE_SMOOTHING * width if fine else None)
     if held:
         # hollow outlines stay clear of the sharp lines
         segments = np.concatenate([c[0] for c in creases])
         value[segment_distance(base_points, segments)[0] < 2 * width] = 0.0
     for level in ENCLOSED + ((None,) if held else ()):
-        outlined = outline_hollows(base_points, base_faces,
-                                   value - (level or np.inf), width)
+        if fine and level:
+            # one loop for each hollow, along the edge where it begins
+            outline = rims(base_points, base_faces, value, level, width)
+        else:
+            outline = value - (level or np.inf)
+        outlined = outline_hollows(base_points, base_faces, outline, width)
         if held:
             if outlined:
                 cut_points, cut_faces, line = outlined
@@ -837,7 +1037,7 @@ def main(mesh, field_path, output, target, scale, rounds, size, sharp=""):
         if not outlined:
             continue
         if with_loops(outlined, field_path, output, target, scale, rounds,
-                      width, size, {edge for edge, _ in held}):
+                      width, size, {edge for edge, _ in held}, fine):
             if held:
                 found = sharpen(output, creases, base_points, width)
                 print(f"flow: {found} of {len(creases)} sharp lines kept",
