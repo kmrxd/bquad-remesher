@@ -41,6 +41,10 @@ FLAT = 0.6          # a sharp line flatter than this, in quads, gets a loop
 DENSE = 100000
 FINE = (20000, 40000)
 # On the finer mesh the loop of a hollow runs along the edge where it begins.
+# A long, sharp groove is where digging starts too, however shallow.
+GROOVE = 0.5        # turning within a quad that makes a groove
+SPAN = 4.0          # shortest groove that counts, in quads
+GAP = 1.2           # space kept between neighbouring loops, in quads
 RIM = 3.0           # how far beyond the hollow to look for that edge, in quads
 SHARPNESS = 4.0     # how strongly the loop is drawn to a bend
 
@@ -310,7 +314,8 @@ def min_cut(links, count):
 def rims(points, faces, value, level, width):
     """Positive inside the edge where each hollow begins, negative outside.
 
-    A hollow is found where the enclosure is above level. Its edge is the
+    A hollow is found where the enclosure is above level, or along a long
+    groove. Its edge is the
     cheapest closed cut around that core, within reach of it, where cutting
     along a bend that opens into the hollow costs little: one line per hollow.
     """
@@ -335,6 +340,21 @@ def rims(points, faces, value, level, width):
         near[g].append((f, cost))
 
     deep = value[F].mean(1) > level
+    groove = bend[F].mean(1) * width < -GROOVE
+    # long grooves count as hollows as well
+    done = set()
+    for start in np.flatnonzero(groove).tolist():
+        if start in done:
+            continue
+        done.add(start)
+        part = [start]
+        for f in part:
+            for g, _ in near[f]:
+                if groove[g] and g not in done:
+                    done.add(g)
+                    part.append(g)
+        if np.linalg.norm(np.ptp(centre[part], axis=0)) > SPAN * width:
+            deep[part] = True
     seen, cores = set(), []
     for start in np.flatnonzero(deep).tolist():
         if start in seen:
@@ -349,6 +369,8 @@ def rims(points, faces, value, level, width):
         cores.append(core)
 
     inside = np.zeros(len(F), bool)
+    # the shallow groove areas first: they are thin and need their room
+    cores.sort(key=lambda c: float((value[F[c]].mean(1) > level).mean()))
     for core in cores:
         own = set(core)
         distance = {f: 0.0 for f in core}
@@ -375,8 +397,13 @@ def rims(points, faces, value, level, width):
                     key = min(a, b), max(a, b)
                     links[key] = links.get(key, 0.0) + cost
         reached = min_cut(links, len(band) + 2)
-        inside[list(own)] = True
-        inside[[f for f in band if node[f] in reached]] = True
+        region = list(own) + [f for f in band if node[f] in reached]
+        # apart from the regions already there, so each keeps its own loop
+        taken = centre[inside]
+        if len(taken):
+            region = [f for f in region if np.min(
+                ((taken - centre[f]) ** 2).sum(1)) > (GAP * width) ** 2]
+        inside[region] = True
 
     share, count = np.zeros(len(points)), np.zeros(len(points))
     for k in range(3):
