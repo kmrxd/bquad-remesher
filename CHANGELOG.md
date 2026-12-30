@@ -6,6 +6,11 @@
   previous method as before
 - New: the second method puts a closed loop of quads around hollows and openings where it
   can do so without leaving gaps
+- Changed: Adapt to Curvature now sizes quads by how much the surface turns within one
+  quad, the same way for every method; flat parts and sharp folds differ about two to one
+  at the default setting
+- Fixed: result points now lie on the original surface
+- Fixed: small gaps the second method could leave are filled, so fewer loops are given up
 - Faster: the quad size is worked out from the surface area instead of searched for, so
   most remeshes build the quads once, not two to four times
 - Fixed: on meshes with faces of more than four sides (capped cylinders, boolean results),

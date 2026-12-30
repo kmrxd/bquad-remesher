@@ -8,11 +8,13 @@ its own, so that a crash in it only means the patch method is used instead.
 Usage: python flow.py MESH FIELD OUTPUT TARGET SCALE ROUNDS SIZE
 SIZE is the add-on's size map, or empty for quads of one size.
 """
+import collections
 import ctypes
 import heapq
 import math
 import os
 import platform
+import shutil
 import sys
 
 import numpy as np
@@ -21,8 +23,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ALIGNMENT = 0.3     # pull of the curvature directions against smoothness
 RADIUS = 3.0        # curvature is averaged over about this many quads
 CONFIDENT = 0.1     # difference of curvature, per quad, that counts fully
-BEND = 0.25         # turning within a quad before quads get smaller
-DENSEST = 2.5       # smallest quad edge is 1 / DENSEST of the usual one
 TOLERANCE = 0.1
 # A closed loop of quads goes around every hollow. All lengths in quads.
 REACH = 3.0         # how far to look for surface that encloses a point
@@ -910,17 +910,8 @@ def field(surface, width, stretch=None, fixed=None):
     if stretch is None:
         return result
 
-    # Smaller quads where the surface turns within one quad, and wherever the
-    # size map asks for them; larger only where the size map says so.
-    bend = np.zeros(n)
-    np.add.at(bend, I, np.abs(surface.angle) * surface.length / 2)
-    np.add.at(bend, J, np.abs(surface.angle) * surface.length / 2)
-    bend = surface.spread(bend / surface.area, 8)
-    density = np.clip(bend * width / BEND, 1.0, DENSEST)
-    density = np.exp(surface.spread(np.log(density), 40))
-    density = np.where(stretch < 1, density * stretch,
-                       np.maximum(density, stretch))
-    return result * surface.spread(density ** 1.25, 1)[:, None]
+    # The size map carries the quad size; this only steadies it a little.
+    return result * surface.spread(stretch ** 1.25, 2)[:, None]
 
 
 def gaps(path):
@@ -931,6 +922,51 @@ def gaps(path):
     found = set(directed)
     return len(directed) - len(found) \
         + sum((b, a) not in found for a, b in found)
+
+
+def close_holes(path, largest=16):
+    """Fill the small holes the solver can leave, with quads only.
+
+    A hole with an even number of sides gets one quad, or quads meeting at a
+    new point in its middle. Other faults are left for gaps() to count.
+    """
+    points, faces = read(path)
+    directed = {(face[i - 1], face[i]) for face in faces
+                for i in range(len(face))}
+    # For each open edge a to b, the face that closes it has to go b to a.
+    after = {}
+    for a, b in directed:
+        if (b, a) not in directed:
+            after.setdefault(b, []).append(a)
+    edges = collections.Counter(
+        v for e in {frozenset(e) for e in directed} for v in e)
+    seen, added, centres = set(), [], []
+    for start in list(after):
+        ring, vertex = [], start
+        while vertex not in seen and len(after.get(vertex, ())) == 1:
+            seen.add(vertex)
+            ring.append(vertex)
+            vertex = after[vertex][0]
+        size = len(ring)
+        if vertex != start or size % 2 or not 4 <= size <= largest:
+            continue
+        if size == 4:
+            added.append(ring)
+            continue
+        centre = len(points) + len(centres)
+        centres.append(points[ring].mean(0))
+        # Spokes go to the points with the fewest edges, so that none is left
+        # between two faces only.
+        first = min((0, 1), key=lambda k: sum(edges[v] for v in ring[k::2]))
+        added += [[ring[k], ring[(k + 1) % size], ring[(k + 2) % size], centre]
+                  for k in range(first, size, 2)]
+    if not added:
+        return
+    with open(path, "w", encoding="ascii") as handle:
+        for p in list(points) + centres:
+            handle.write("v %.9g %.9g %.9g\n" % tuple(p))
+        for face in faces + added:
+            handle.write("f " + " ".join(str(i + 1) for i in face) + "\n")
 
 
 def quads(mesh, field_path, output, directions, rim, target, scale, rounds,
@@ -956,6 +992,8 @@ def quads(mesh, field_path, output, directions, rim, target, scale, rounds,
         if count <= 0:
             break
         error = abs(count - target) / target
+        if rim and gaps(part):
+            close_holes(part)
         open_edges = gaps(part) if rim else 0
         if open_edges:
             print(f"flow: {open_edges} open edges", flush=True)
@@ -972,7 +1010,7 @@ def quads(mesh, field_path, output, directions, rim, target, scale, rounds,
 
 
 def with_loops(outlined, field_path, output, target, scale, rounds, width,
-               size, held=(), fine=False):
+               size, held=()):
     """Remesh with loops along the outlines. False if none of them works."""
     cut_points, cut_faces, line = outlined
     surface = Surface(cut_points, cut_faces)
@@ -989,15 +1027,12 @@ def with_loops(outlined, field_path, output, target, scale, rounds, width,
         line = [part for loop in loops for part in loop]
         print(f"flow: {len(loops)} loops around hollows and sharp lines, "
               f"{len(line)} edges", flush=True)
-        # On the finer mesh quads also get smaller where the surface bends, or
-        # the small shapes beside the loops are lost. On the coarse one that
-        # stretches them, so only the size map and the loops count there.
+        # Quads are also a little smaller beside the loops.
         fixed, near = along(cut_points, cut_faces, line, width)
         density = np.where(near, np.maximum(stretch, NEARBY_DENSITY),
                            stretch)
-        directions = field(surface, width,
-                           np.ones(len(cut_faces)) if fine else None, fixed) \
-            * surface.spread(density ** 1.25, 8)[:, None]
+        directions = field(surface, width, None, fixed) \
+            * surface.spread(density ** 1.25, 2)[:, None]
         if quads(cut_mesh, field_path, output, directions,
                  [(*sides[0], edge in held) for edge, sides in line],
                  target, scale, rounds, width):
@@ -1042,6 +1077,7 @@ def main(mesh, field_path, output, target, scale, rounds, size, sharp=""):
         # hollow outlines stay clear of the sharp lines
         segments = np.concatenate([c[0] for c in creases])
         value[segment_distance(base_points, segments)[0] < 2 * width] = 0.0
+    best = -1  # most sharp lines kept by a result that lost some
     for level in ENCLOSED + ((None,) if held else ()):
         if fine and level:
             # one loop for each hollow, along the edge where it begins
@@ -1064,13 +1100,22 @@ def main(mesh, field_path, output, target, scale, rounds, size, sharp=""):
         if not outlined:
             continue
         if with_loops(outlined, field_path, output, target, scale, rounds,
-                      width, size, {edge for edge, _ in held}, fine):
+                      width, size, {edge for edge, _ in held}):
             if held:
                 found = sharpen(output, creases, base_points, width)
                 print(f"flow: {found} of {len(creases)} sharp lines kept",
                       flush=True)
+                if found < len(creases):
+                    # Fewer loops may keep them all; hold on to this one.
+                    if found > best:
+                        best = found
+                        shutil.copyfile(output, output + ".best")
+                    continue
             return 0
         print("flow: loops not usable, going on without them", flush=True)
+    if best >= 0:
+        os.replace(output + ".best", output)
+        return 0
 
     surface = Surface(points, faces)
     stretch = stretch_at(surface, points, size) if size else None

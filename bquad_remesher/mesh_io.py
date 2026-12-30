@@ -578,11 +578,7 @@ def build_mesh(path, source, name):
             _close_slits(bm)
         _merge_slivers(bm)
         # Still in working coordinates here, like source.tree.
-        if source.exact is not None:
-            for vert in bm.verts:
-                point = source.exact.find_nearest(vert.co)[0]
-                if point is not None:
-                    vert.co = point
+        _fit(bm, source)
         source.folded = _unfold(bm, source)
         if source.borders:
             freeze.apply(bm, source.borders, source.tree)
@@ -603,6 +599,36 @@ def build_mesh(path, source, name):
         bm.free()
     mesh.update()
     return mesh
+
+
+def _fit(bm, source):
+    """Put every point exactly on the input surface.
+
+    The side of the surface facing the same way is chosen, so that a point on a
+    thin part does not jump through to the other side. Borders are left alone.
+    """
+    tree = source.exact or source.tree
+    bm.normal_update()
+    lengths = sorted(e.calc_length() for e in bm.edges)
+    if not lengths:
+        return
+    reach = lengths[len(lengths) // 2]
+    moves = []
+    for vert in bm.verts:
+        if vert.is_boundary:
+            continue
+        point, normal, _, distance = tree.find_nearest(vert.co)
+        if point is None:
+            continue
+        if normal.dot(vert.normal) < 0.3 or distance > reach:
+            facing = [hit for hit in tree.find_nearest_range(vert.co, reach)
+                      if hit[1].dot(vert.normal) >= 0.3]
+            if not facing:
+                continue
+            point = min(facing, key=lambda hit: hit[3])[0]
+        moves.append((vert, point))
+    for vert, point in moves:
+        vert.co = point
 
 
 def _sample_creases(bm, spacing=0.004):
