@@ -13,6 +13,7 @@ STANDOUT = 0.25 # share of its bend a crease has to have above the surroundings
 AROUND = 1.5    # quads over which the surroundings are taken
 SHORTEST = 2.0  # quads
 HARD = 35.0     # degrees between two faces that make a hard edge
+SOFTER = 20.0   # and that let such a line go on
 BRIDGE = 1.6    # gap, in quads, that two pieces of one line are joined across
 APART = 0.8     # quads between two lines that run side by side
 
@@ -273,26 +274,49 @@ def hard_edges(mesh, width):
     order = np.lexsort(edges.T)
     edges, owner = edges[order], owner[order]
     twin = np.flatnonzero((edges[1:] == edges[:-1]).all(axis=1))
-    bent = (normal[owner[twin]] * normal[owner[twin + 1]]).sum(axis=1) \
-        < np.cos(np.radians(HARD))
+    cosine = (normal[owner[twin]] * normal[owner[twin + 1]]).sum(axis=1)
+    some = cosine < np.cos(np.radians(SOFTER))
+    sure = cosine < np.cos(np.radians(HARD))
     links = {}
-    for a, b in edges[twin[bent]]:
+    for a, b in edges[twin[some]]:
         links.setdefault(a, set()).add(b)
         links.setdefault(b, set()).add(a)
+    # only the chains that are hard somewhere
+    keep, todo = set(), [v for v in edges[twin[sure]].ravel().tolist()]
+    while todo:
+        v = todo.pop()
+        if v not in keep:
+            keep.add(v)
+            todo += links[v]
+    links = {v: near for v, near in links.items() if v in keep}
     lines = []
     # from the ends and branchings first, then whatever rings are left
     for start in sorted(links, key=lambda v: len(links[v]) == 2):
         while links[start]:
             path = [start]
-            while True:
+            while links[path[-1]]:
                 here = path[-1]
-                if not links[here] or (len(path) > 1 and len(links[here]) != 1):
-                    break
-                step = links[here].pop()
+                near = list(links[here])
+                if len(path) == 1:
+                    step = near[0]
+                else:
+                    # straight on, through any branching
+                    way = mesh.points[here] - mesh.points[path[-2]]
+                    ways = mesh.points[near] - mesh.points[here]
+                    ahead = ways @ way / np.maximum(
+                        np.linalg.norm(ways, axis=1) * np.linalg.norm(way),
+                        1e-30)
+                    if ahead.max() < 0.3:
+                        break
+                    step = near[ahead.argmax()]
+                links[here].discard(step)
                 links[step].discard(here)
                 path.append(step)
-            curve = mesh.points[path]
+            curve = mesh.points[path].copy()
             if _length(curve) >= SHORTEST * width:
+                # take out the zig-zag of following triangle sides
+                for _ in range(6):
+                    curve[1:-1] = (curve[:-2] + 2 * curve[1:-1] + curve[2:]) / 4
                 lines.append(curve)
     return lines
 
