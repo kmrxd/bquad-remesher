@@ -4,9 +4,9 @@ import numpy as np
 
 from . import features
 
-BEND = 2.0       # extra density per unit of turning within a quad
+BEND = 4.0       # extra density per unit of turning within a quad
 FLAT = 0.1       # turning within a quad that needs no smaller quads
-MOST = 2.5       # densest, against the plain size
+MOST = 3.5       # densest, against the plain size
 BESIDE = 1.6     # density next to a locked line
 
 
