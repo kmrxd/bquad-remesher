@@ -8,7 +8,7 @@ import numpy as np
 
 from . import features
 
-ON_LINE = 200.0    # pull of a crease, edge or loop on the crosses beside it
+ON_LINE = 30.0    # pull of a crease, edge or loop on the crosses beside it
 ON_BEND = 0.1           # pull of the curvature, where there is one way to bend
 REACH = 0.6        # quads from a line within which it holds the crosses
 
