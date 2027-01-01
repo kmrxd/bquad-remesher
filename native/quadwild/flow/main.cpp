@@ -169,6 +169,45 @@ EXPORT int flow_reduce(const double *points, int point_count, const int *faces,
 // name plus ".rim" may list mesh edges, as "face edge hold" rows, that must
 // become grid lines; with hold set, the points stay on the edge to the end.
 // Returns the number of quads, or a negative number on failure.
+// A marked line laid on mesh edges can zigzag. Each of its edges gets the
+// direction of the line around it, so that all of them fix the same coordinate.
+static void follow_lines(const Eigen::MatrixXd &V,
+                         const std::vector<std::array<int, 2>> &rim,
+                         const std::vector<int> &jagged,
+                         std::vector<std::vector<int>> &hard)
+{
+    const int reach = 4;
+    std::map<int, std::vector<int>> at;
+    for (int i : jagged)
+        for (int v : rim[i])
+            at[v].push_back(i);
+    for (int i : jagged) {
+        const Eigen::RowVector3d own = V.row(rim[i][1]) - V.row(rim[i][0]);
+        Eigen::RowVector3d along = own;
+        for (int side = 0; side < 2; ++side) {
+            int edge = i, vertex = rim[i][side];
+            const double way = side ? 1.0 : -1.0;
+            for (int step = 0; step < reach; ++step) {
+                const std::vector<int> &joined = at[vertex];
+                if (joined.size() != 2)
+                    break;
+                const int next = joined[0] == edge ? joined[1] : joined[0];
+                const int far = rim[next][0] == vertex ? rim[next][1] : rim[next][0];
+                const Eigen::RowVector3d d = way * (V.row(far) - V.row(vertex));
+                // a real corner ends the line; a zigzag turns less than this
+                if (d.normalized().dot(along.normalized()) < 0.35)
+                    break;
+                along += d;
+                edge = next;
+                vertex = far;
+            }
+        }
+        const Eigen::RowVector3d unit = along.normalized() * 1e6;
+        for (int k = 0; k < 3; ++k)
+            hard[i].push_back((int)unit[k]);
+    }
+}
+
 EXPORT int flow_quads(const char *mesh_path, const char *field_path, double edge,
                       int relax_rounds, const char *out_path)
 {
@@ -195,6 +234,7 @@ EXPORT int flow_quads(const char *mesh_path, const char *field_path, double edge
         return -2;
     std::vector<std::vector<int>> hard;
     std::vector<std::array<int, 2>> rim, held;
+    std::vector<int> jagged;
     {
         std::ifstream marks(std::string(field_path) + ".rim");
         int f, e, hold;
@@ -203,10 +243,13 @@ EXPORT int flow_quads(const char *mesh_path, const char *field_path, double edge
                 return -2;
             hard.push_back({f, e});
             rim.push_back({F(f, e), F(f, (e + 1) % 3)});
-            if (hold)
+            if (hold & 2)
+                jagged.push_back((int)hard.size() - 1);
+            if (hold & 1)
                 held.push_back(rim.back());
         }
     }
+    follow_lines(V, rim, jagged, hard);
     const double diagonal = (V.colwise().maxCoeff() - V.colwise().minCoeff()).norm();
     igl::copyleft::comiso::miq(V, F, P1, P2, UV, FUV, diagonal / edge,
                                5.0, false, hard.empty() ? 2 : 5, 5, true, true,
