@@ -209,6 +209,37 @@ def write_edges(mesh, sharp, path):
 FINE_SECONDS = 300  # most time for the finer mesh before going without it
 
 
+OWN_SECONDS = 600  # most time for our own engine
+
+
+def follow_own(job, base, mesh):
+    """Quads from our own engine, or None to leave it to the flow method."""
+    if job.get("painted"):  # painted sizes are not handled yet
+        return None
+    output = base + "_own.obj"
+    command = [
+        sys.executable, os.path.join(os.path.dirname(HERE), "core", "run.py"),
+        mesh, output, str(job["target_faces"]), str(job["scale"]),
+        "30" if job["smooth"] else "0"]
+    try:
+        done = subprocess.run(
+            command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            timeout=OWN_SECONDS, check=False)
+    except subprocess.TimeoutExpired:
+        print("flow: own engine took too long", flush=True)
+        return None
+    log = done.stdout.decode(errors="replace").splitlines()
+    print("\n".join(line for line in log if line.startswith("flow"))
+          or "\n".join(log[-15:]), flush=True)
+    if done.returncode or not os.path.isfile(output):
+        print(f"flow: own engine not used (code {done.returncode})",
+              flush=True)
+        return None
+    return {"output": os.path.abspath(output), "faces": count_faces(output),
+            "scale": job["scale"], "method": "own",
+            "surface": os.path.abspath(mesh)}
+
+
 def follow_flow(job, base, has_features, edges="", source=""):
     """Curvature-following quads where the surface allows them, else None."""
     if has_features or drawn_guides(job.get("guides")) \
@@ -300,6 +331,12 @@ def run(job):
         edges = "sharp.edges" if has_features else ""
         if edges:
             write_edges(mesh, sharp, edges)
+        # our own engine first; it finds the creases itself
+        if job["target_faces"] and not drawn_guides(job.get("guides")):
+            stage("Following curvature")
+            result = follow_own(job, base, mesh)
+            if result:
+                return result
         # straight from the original, which still has the small shapes
         result = follow_flow(job, base, False, edges, mesh)
         if result:

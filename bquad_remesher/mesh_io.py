@@ -5,12 +5,14 @@ import math
 import os
 
 import bmesh
+import numpy as np
 import bpy
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
 from . import freeze, guides, retri, ridges, sizing, transfer
+from .core import fit
 from .symmetry import Symmetry
 
 # QuadWild misbehaves on very small or very large coordinates, so every mesh is
@@ -51,6 +53,7 @@ class Source:
         self.keep_weights = True
         self.strokes = (0, 0)  # guide strokes found, used
         self.size_file = None  # per-point quad size, when it varies
+        self.painted = False  # the user painted where quads get smaller
         self.ridges = 0  # soft ridge points handed to the engine
         self.guide_file = None  # loose guide strokes, for the direction field
         self.borders = []  # open borders to keep point for point
@@ -169,6 +172,7 @@ def prepare(obj, depsgraph, settings, workdir, strokes=()):
         source.creases = _sample_creases(bm)
         source.has_creases = any(e[bm.edges.layers.int["bquad_feature"]] for e in bm.edges)
         painted, adaptive = sizing.wanted(obj, settings)
+        source.painted = painted
         if painted or adaptive:
             source.size_file = os.path.join(workdir, "mesh.size")
             weights = sizing.painted_weights(obj, mesh, settings.density_group) if painted else None
@@ -563,7 +567,7 @@ def _close_slits(bm):
             bmesh.ops.holes_fill(bm, edges=loop, sides=len(loop))
 
 
-def build_mesh(path, source, name):
+def build_mesh(path, source, name, own=None):
     """Create a Blender mesh from the worker's output, in object coordinates."""
     verts, faces = read_obj(path)
     bm = bmesh.new()
@@ -578,7 +582,10 @@ def build_mesh(path, source, name):
             _close_slits(bm)
         _merge_slivers(bm)
         # Still in working coordinates here, like source.tree.
-        _fit(bm, source)
+        if own:
+            _fit_own(bm, path, own)
+        else:
+            _fit(bm, source)
         source.folded = _unfold(bm, source)
         if source.borders:
             freeze.apply(bm, source.borders, source.tree)
@@ -599,6 +606,24 @@ def build_mesh(path, source, name):
         bm.free()
     mesh.update()
     return mesh
+
+
+def _fit_own(bm, path, surface):
+    """Fit the quads of our own engine to the mesh it worked from."""
+    points, faces = read_obj(surface)
+    triangles = [(f[0], f[i], f[i + 1]) for f in faces
+                 for i in range(1, len(f) - 1)]
+    with np.load(path + ".lines.npz") as saved:
+        lines = [saved[name] for name in saved.files]
+    bm.verts.ensure_lookup_table()
+    bm.verts.index_update()
+    quads = [[v.index for v in f.verts] for f in bm.faces]
+    if not quads or any(len(q) != 4 for q in quads):
+        return
+    moved = fit.fit([v.co[:] for v in bm.verts], quads, points, triangles,
+                    lines)
+    for vert, co in zip(bm.verts, moved):
+        vert.co = co
 
 
 def _fit(bm, source):

@@ -135,7 +135,7 @@ class BQUAD_OT_remesh(bpy.types.Operator):
                 self._source.engine_quads(settings),
                 self._source.preprocess, self._source.size_file,
                 self._source.guide_file, getattr(settings, "loose", 0),
-                self._source.hand_marked)
+                self._source.hand_marked, self._source.painted)
         except (mesh_io.MeshError, OSError) as error:
             shutil.rmtree(workdir, ignore_errors=True)
             self._drop_temporary(context, work)
@@ -169,7 +169,8 @@ class BQUAD_OT_remesh(bpy.types.Operator):
             if original is None:
                 raise RuntimeError("The original object was removed during the remesh")
             mesh = mesh_io.build_mesh(
-                result["output"], self._source, original.data.name + "_remesh")
+                result["output"], self._source, original.data.name + "_remesh",
+                result["surface"] if result.get("method") == "own" else None)
         except (RuntimeError, OSError) as error:
             tail = ""
             if isinstance(error, process.EngineError):
