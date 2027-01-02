@@ -1390,6 +1390,9 @@ class RemeshTest(unittest.TestCase):
             def label(self, **kwargs):
                 pass
 
+            def separator(self, **kwargs):
+                pass
+
             def operator(self, name, **kwargs):
                 area, operator = name.split(".")
                 getattr(getattr(bpy.ops, area), operator).get_rna_type()
