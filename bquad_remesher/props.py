@@ -19,7 +19,7 @@ class BQUAD_Settings(PropertyGroup):
         name="Axis", default="Z",
         items=[(a, a, f"Repeat around local {a}") for a in "XYZ"])
     keep_groups: BoolProperty(
-        name="Materials & Face Sets", default=True,
+        name="Materials & Face Sets", default=False,
         description="Quad edges run along the borders between materials and between "
                     "face sets, and both are copied to the result")
     only_selected: BoolProperty(
@@ -37,18 +37,18 @@ class BQUAD_Settings(PropertyGroup):
         description="Copy UVs to the result and make the quads follow UV island "
                     "borders. Borders raise the lowest possible quad count")
     keep_attributes: BoolProperty(
-        name="Attributes", default=True,
+        name="Attributes", default=False,
         description="Copy custom per-point and per-face attributes, including the "
                     "sculpt mask. Whole numbers and flags are taken from the "
                     "nearest point, the rest is blended")
     keep_colors: BoolProperty(
-        name="Colors", default=True, description="Copy color attributes")
+        name="Colors", default=False, description="Copy color attributes")
     keep_weights: BoolProperty(
-        name="Weights", default=True,
+        name="Weights", default=False,
         description="Copy vertex groups and armature modifiers. "
                     "A posed mesh is remeshed in its rest pose")
     keep_shape_keys: BoolProperty(
-        name="Shape Keys", default=True,
+        name="Shape Keys", default=False,
         description="Copy shape keys. The basis shape is what gets remeshed")
     adaptive: FloatProperty(
         name="Adapt to Curvature", subtype="FACTOR", default=0.5, min=0.0, max=1.0,
@@ -102,7 +102,7 @@ class BQUAD_Settings(PropertyGroup):
         name="Preprocess", default=True,
         description="Let QuadWild retriangulate the surface first")
     smooth: BoolProperty(
-        name="Smooth Result", default=True,
+        name="Smooth Result", default=False,
         description="Relax the quads after building them")
     hide_original: BoolProperty(
         name="Hide Original", default=True,

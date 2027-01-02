@@ -5,12 +5,14 @@ import math
 import os
 
 import bmesh
+import numpy as np
 import bpy
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
 from . import freeze, guides, retri, ridges, sizing, transfer
+from .core import fit
 from .symmetry import Symmetry
 
 # QuadWild misbehaves on very small or very large coordinates, so every mesh is
@@ -42,6 +44,7 @@ class Source:
         self.face_sets = None
         self.smooth = []
         self.has_creases = False
+        self.hand_marked = True  # borders, or lines the user chose to keep
         self.thin_walls = False  # walls thinner than one quad
         self.creases = None  # points along the input's feature lines
         self.folded = 0  # quads still facing inwards in the result
@@ -50,6 +53,7 @@ class Source:
         self.keep_weights = True
         self.strokes = (0, 0)  # guide strokes found, used
         self.size_file = None  # per-point quad size, when it varies
+        self.painted = False  # the user painted where quads get smaller
         self.ridges = 0  # soft ridge points handed to the engine
         self.guide_file = None  # loose guide strokes, for the direction field
         self.borders = []  # open borders to keep point for point
@@ -110,7 +114,7 @@ def prepare(obj, depsgraph, settings, workdir, strokes=()):
             source.exact = BVHTree.FromBMesh(bm)
             _soften(bm)
             bm.normal_update()
-        _mark_features(bm, settings)
+        source.hand_marked = _mark_features(bm, settings)
         # Kept in a layer from here on: Blender's mesh operators, triangulating
         # large faces among them, use edge.tag for their own purposes.
         feature = bm.edges.layers.int.new("bquad_feature")
@@ -168,6 +172,7 @@ def prepare(obj, depsgraph, settings, workdir, strokes=()):
         source.creases = _sample_creases(bm)
         source.has_creases = any(e[bm.edges.layers.int["bquad_feature"]] for e in bm.edges)
         painted, adaptive = sizing.wanted(obj, settings)
+        source.painted = painted
         if painted or adaptive:
             source.size_file = os.path.join(workdir, "mesh.size")
             weights = sizing.painted_weights(obj, mesh, settings.density_group) if painted else None
@@ -345,6 +350,7 @@ def _mark_features(bm, settings):
                     and edge.calc_face_angle(0.0) > settings.sharp_angle)
     if settings.use_sharp:
         _drop_fragments(bm, marked)
+    return bool(marked)
 
 
 def _drop_fragments(bm, marked):
@@ -561,7 +567,7 @@ def _close_slits(bm):
             bmesh.ops.holes_fill(bm, edges=loop, sides=len(loop))
 
 
-def build_mesh(path, source, name):
+def build_mesh(path, source, name, own=None):
     """Create a Blender mesh from the worker's output, in object coordinates."""
     verts, faces = read_obj(path)
     bm = bmesh.new()
@@ -576,11 +582,10 @@ def build_mesh(path, source, name):
             _close_slits(bm)
         _merge_slivers(bm)
         # Still in working coordinates here, like source.tree.
-        if source.exact is not None:
-            for vert in bm.verts:
-                point = source.exact.find_nearest(vert.co)[0]
-                if point is not None:
-                    vert.co = point
+        if own:
+            _fit_own(bm, path, own)
+        else:
+            _fit(bm, source)
         source.folded = _unfold(bm, source)
         if source.borders:
             freeze.apply(bm, source.borders, source.tree)
@@ -601,6 +606,54 @@ def build_mesh(path, source, name):
         bm.free()
     mesh.update()
     return mesh
+
+
+def _fit_own(bm, path, surface):
+    """Fit the quads of our own engine to the mesh it worked from."""
+    points, faces = read_obj(surface)
+    triangles = [(f[0], f[i], f[i + 1]) for f in faces
+                 for i in range(1, len(f) - 1)]
+    with np.load(path + ".lines.npz") as saved:
+        lines = [saved[name] for name in saved.files]
+    bm.verts.ensure_lookup_table()
+    bm.verts.index_update()
+    quads = [[v.index for v in f.verts] for f in bm.faces]
+    if not quads or any(len(q) != 4 for q in quads):
+        return
+    moved = fit.fit([v.co[:] for v in bm.verts], quads, points, triangles,
+                    lines)
+    for vert, co in zip(bm.verts, moved):
+        vert.co = co
+
+
+def _fit(bm, source):
+    """Put every point exactly on the input surface.
+
+    The side of the surface facing the same way is chosen, so that a point on a
+    thin part does not jump through to the other side. Borders are left alone.
+    """
+    tree = source.exact or source.tree
+    bm.normal_update()
+    lengths = sorted(e.calc_length() for e in bm.edges)
+    if not lengths:
+        return
+    reach = lengths[len(lengths) // 2]
+    moves = []
+    for vert in bm.verts:
+        if vert.is_boundary:
+            continue
+        point, normal, _, distance = tree.find_nearest(vert.co)
+        if point is None:
+            continue
+        if normal.dot(vert.normal) < 0.3 or distance > reach:
+            facing = [hit for hit in tree.find_nearest_range(vert.co, reach)
+                      if hit[1].dot(vert.normal) >= 0.3]
+            if not facing:
+                continue
+            point = min(facing, key=lambda hit: hit[3])[0]
+        moves.append((vert, point))
+    for vert, point in moves:
+        vert.co = point
 
 
 def _sample_creases(bm, spacing=0.004):

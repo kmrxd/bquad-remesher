@@ -42,12 +42,14 @@ The panel keeps the everyday controls on top and the rest in folding sections.
 | Quad Count | Approximate target. Half / Same / Double set it from the active mesh |
 | Selected Faces Only | Remeshes only the faces selected in Edit Mode (press Remesh right there, or leave Edit Mode first). It joins the result to the rest, which is left as it was. Quad Count is then for the selection |
 | Adapt to Curvature | Default 0.5. 0 gives quads of even size. Higher gives smaller quads where the surface curves and larger ones where it is flat |
-| Smooth Result | Relaxes the quads |
+| Smooth Result | Relaxes the quads (off by default) |
 | Hide Original | Hides the source object after remeshing |
-| Keep: Materials & Face Sets | Quad edges follow the borders between materials and between face sets, and both are copied to the result |
-| Keep: UVs | Copies UVs and follows UV island borders (off by default) |
+| Keep: Materials & Face Sets | Quad edges follow the borders between materials and between face sets, and both are copied to the result. Every Keep option is off by default |
+| Keep: UVs | Copies UVs and follows UV island borders |
 | Keep: Attributes | Copies custom per-point and per-face attributes, including the sculpt mask |
 | Keep: Colors, Weights, Shape Keys | Copies them; a rigged mesh is remeshed at rest |
+| Detect Edges, Angle | Follows marked sharp edges, creased edges (crease 0.5 or more), seams and hard angles. Short broken creases, common on sculpts, are ignored |
+| Freeze Border | Keeps the points of open borders exactly, so the result still joins its neighbours. Off by default |
 
 **Symmetry**
 
@@ -73,13 +75,6 @@ The panel keeps the everyday controls on top and the rest in folding sections.
 | Strength | Loose only: how hard a stroke pulls the edge flow. Lower for a hint, higher for a firm turn |
 | Reach | Loose only: how far from a stroke the flow turns, in quads |
 | Guides | Pick another collection of curves to use as strokes |
-
-**Edges & Borders**
-
-| Setting | What it does |
-|---|---|
-| Detect Edges, Angle | Follows marked sharp edges, creased edges (crease 0.5 or more), seams and hard angles. Short broken creases, common on sculpts, are ignored |
-| Freeze Border | Keeps the points of open borders exactly, so the result still joins its neighbours. Off by default |
 
 **Extra**
 

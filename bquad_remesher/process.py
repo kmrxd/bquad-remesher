@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -39,7 +40,7 @@ class EngineError(RuntimeError):
 
 class Job:
     def __init__(self, workdir, settings, target_faces, preprocess, size_file,
-                 guide_file=None, loose=0):
+                 guide_file=None, loose=0, hand_marked=True, painted=False):
         self.workdir = workdir
         self.log_path = os.path.join(workdir, "log.txt")
         self.result_path = os.path.join(workdir, "result.json")
@@ -57,6 +58,8 @@ class Job:
                 "scale": 1.0,
                 "size": size_file,
                 "guides": guide_file,
+                "hand_marked": hand_marked,
+                "painted": painted,
             }, handle)
         self.deadline = time.monotonic() + settings.time_limit
         self._log = open(self.log_path, "wb")
@@ -67,7 +70,9 @@ class Job:
         try:
             self.process = subprocess.Popen(
                 _command(job_path), stdout=self._log, stderr=subprocess.STDOUT,
-                stdin=subprocess.DEVNULL, creationflags=flags, env=env)
+                stdin=subprocess.DEVNULL, creationflags=flags, env=env,
+                # its own group, so that stop() ends what it started as well
+                start_new_session=os.name != "nt")
         except OSError:
             self._log.close()
             raise
@@ -91,6 +96,16 @@ class Job:
 
     def stop(self):
         if self.running():
+            if os.name == "nt":
+                subprocess.run(
+                    ["taskkill", "/F", "/T", "/PID", str(self.process.pid)],
+                    capture_output=True, check=False,
+                    creationflags=subprocess.CREATE_NO_WINDOW)
+            else:
+                try:
+                    os.killpg(self.process.pid, signal.SIGKILL)
+                except OSError:
+                    pass
             self.process.kill()
             self.process.wait()
         self._log.close()

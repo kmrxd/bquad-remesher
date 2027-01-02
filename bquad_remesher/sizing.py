@@ -1,12 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """How small the quads should be at each point: painted density and curvature."""
+import math
+
 import bpy
+import numpy as np
 
 GROUP = "BQuad Density"
 SAMPLES = 20000  # plenty to describe a smooth field
-SMOOTHING = 10
 LIMIT = 3.0
-FLAT = 0.05  # mean bend times model size below this counts as flat
+NEAR_HARD = 3.0     # quads from a hard edge
+HARD_LIMIT = 1.3
+TURNING = (0.0, 5.0, 15.0, 30.0, 50.0)  # degrees
+SIZE = (1.06, 1.0, 0.85, 0.65, 0.5)     # quad size wanted there
 
 
 def wanted(obj, settings):
@@ -21,18 +26,45 @@ def painted_weights(obj, mesh, name):
             for v in mesh.vertices]
 
 
-def _curvature(bm):
-    """Bending per unit length around each point, smoothed."""
-    values = []
-    for vert in bm.verts:
-        bends = [e.calc_face_angle(0.0) / max(e.calc_length(), 1e-9)
-                 for e in vert.link_edges if len(e.link_faces) == 2]
-        values.append(sum(bends) / len(bends) if bends else 0.0)
-    around = [[e.other_vert(v).index for e in v.link_edges] for v in bm.verts]
-    for _ in range(SMOOTHING):
-        values = [(values[i] + sum(values[j] for j in n) / len(n)) / 2 if n
-                  else values[i] for i, n in enumerate(around)]
-    return values
+def _turning(bm, radius):
+    """How far the surface turns, in degrees, within about radius of each point."""
+    area = np.array([f.calc_area() for f in bm.faces])
+    centre = np.array([f.calc_center_median() for f in bm.faces])
+    normal = np.array([f.normal for f in bm.faces]) * area[:, None]
+    points = np.array([v.co for v in bm.verts])
+    cell = radius * 2 / 3
+    low = centre.min(0) - 2 * cell
+    size = ((points.max(0) - low) / cell).astype(np.int64) + 4
+    step = np.array([size[1] * size[2], size[2], 1])
+    keys, slot = np.unique(((centre - low) / cell).astype(np.int64) @ step,
+                           return_inverse=True)
+    own = np.zeros((len(keys), 4))
+    np.add.at(own, slot, np.column_stack([normal, area]))
+
+    def lookup(wanted, values):
+        at = np.minimum(np.searchsorted(keys, wanted), len(keys) - 1)
+        found = keys[at] == wanted
+        return values[at] * found.reshape((-1,) + (1,) * (values.ndim - 1)), found
+
+    # The average normal of each cell and the cells around it: the shorter it
+    # is, the further apart the normals in it point.
+    total = np.zeros_like(own)
+    for offset in np.ndindex(3, 3, 3):
+        total += lookup(keys + (np.array(offset) - 1) @ step, own)[0]
+    agree = np.linalg.norm(total[:, :3], axis=1) / np.maximum(total[:, 3], 1e-30)
+    turning = np.degrees(np.arccos(np.clip(agree, -1.0, 1.0)))
+
+    # between the cell centres, so that sizes change smoothly
+    at = (points - low) / cell - 0.5
+    base = np.floor(at).astype(np.int64)
+    part = at - base
+    value, weight = np.zeros(len(points)), np.zeros(len(points))
+    for corner in np.ndindex(2, 2, 2):
+        share = np.prod(np.where(corner, part, 1 - part), axis=1)
+        found_value, found = lookup((base + corner) @ step, turning)
+        value += share * found_value
+        weight += share * found
+    return value / np.maximum(weight, 1e-30)
 
 
 def write(path, bm, source, settings, weights):
@@ -43,16 +75,20 @@ def write(path, bm, source, settings, weights):
     bm.normal_update()
     stretch = [1.0] * len(bm.verts)
     if adaptive > 1e-3:
-        curvature = _curvature(bm)
-        typical = sum(curvature) / len(curvature)
-        low = [min(v.co[i] for v in bm.verts) for i in range(3)]
-        high = [max(v.co[i] for v in bm.verts) for i in range(3)]
-        size = sum((h - l) ** 2 for h, l in zip(high, low)) ** 0.5
-        # A flat surface only has rounding noise, which must not change the sizes.
-        if typical * size > FLAT:
-            for i, value in enumerate(curvature):
-                ratio = max(value / typical, 1e-3) ** (0.5 * adaptive)
-                stretch[i] = min(max(ratio, 1 / (1 + adaptive)), 1 + adaptive)
+        area = sum(f.calc_area() for f in bm.faces)
+        quad = math.sqrt(area / max(source.engine_quads(settings), 1))
+        # Quad size by the turning within one quad. The default setting, one
+        # half, goes from about 1 on flat parts to half that in sharp folds.
+        wanted_size = np.interp(_turning(bm, quad), TURNING, SIZE)
+        # Above the default the difference grows quickly.
+        strength = adaptive / 0.5
+        power = strength if strength <= 1 else strength ** 3
+        stretch = (wanted_size ** -power).tolist()
+        if source.has_creases:
+            # Much finer quads right beside a hard edge lose the edge.
+            for vert in bm.verts:
+                if source.creases.find(vert.co)[2] < NEAR_HARD * quad:
+                    stretch[vert.index] = min(stretch[vert.index], HARD_LIMIT)
     if painted:
         surface = source.data.surface
         for vert in bm.verts:

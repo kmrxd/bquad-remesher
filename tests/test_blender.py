@@ -9,6 +9,7 @@ import itertools
 import math
 import os
 import pathlib
+import subprocess
 import sys
 import tempfile
 import time
@@ -23,7 +24,7 @@ from mathutils.kdtree import KDTree
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import bquad_remesher  # noqa: E402
-from bquad_remesher import mesh_io, retri  # noqa: E402
+from bquad_remesher import mesh_io, process, retri  # noqa: E402
 
 
 def stats(obj):
@@ -82,6 +83,10 @@ class RemeshTest(unittest.TestCase):
     def setUp(self):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         self.settings = bpy.context.scene.bquad
+        # Off by default; on here so what they do stays tested.
+        for name in ("smooth", "keep_groups", "keep_colors", "keep_weights",
+                     "keep_attributes", "keep_shape_keys"):
+            setattr(self.settings, name, True)
 
     def remesh(self):
         self.assertEqual(bpy.ops.bquad.remesh(), {"FINISHED"})
@@ -836,11 +841,11 @@ class RemeshTest(unittest.TestCase):
         real = mesh_io.build_mesh
         calls = []
 
-        def failing(output, source, name):
+        def failing(output, source, name, own=None):
             calls.append(source.ridges)
             if source.ridges:
                 raise RuntimeError("forced failure")
-            return real(output, source, name)
+            return real(output, source, name, own)
 
         mesh_io.build_mesh = failing
         try:
@@ -850,6 +855,117 @@ class RemeshTest(unittest.TestCase):
         self.assertEqual(calls[-1], 0)
         self.assertGreater(len(calls), 1)
         self.assertGreater(len(bpy.context.active_object.data.polygons), 100)
+
+    def engine_log(self):
+        """Remesh the active object and return the engine's log with the result."""
+        logs = []
+        cleanup = process.Job.cleanup
+
+        def keep(job):
+            with open(job.log_path, encoding="utf-8", errors="replace") as handle:
+                logs.append(handle.read())
+            cleanup(job)
+
+        process.Job.cleanup = keep
+        try:
+            result = self.remesh()
+        finally:
+            process.Job.cleanup = cleanup
+        return result, "".join(logs)
+
+    @unittest.skipUnless(os.environ.get("CI"), "needs the engine built from this source")
+    def test_smooth_closed_shape_follows_curvature(self):
+        bpy.ops.mesh.primitive_torus_add(major_segments=96, minor_segments=32)
+        self.settings.target_faces = 1500
+        result, log = self.engine_log()
+        self.assertIn("Following curvature", log)
+        self.assertNotIn("flow: not used", log)
+        found = stats(result)
+        self.assertEqual(found["sides"], {4})
+        self.assertEqual((found["open"], found["nonmanifold"]), (0, 0))
+        self.assertGreater(found["volume"], 0)
+        self.assertLess(abs(found["faces"] - 1500), 300)
+
+    @unittest.skipUnless(os.environ.get("CI"), "needs the engine built from this source")
+    def test_hollow_gets_a_loop_around_it(self):
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=96, ring_count=64)
+        axis = Vector((0.5, -0.7, 0.5)).normalized()
+        for vertex in bpy.context.active_object.data.vertices:
+            angle = axis.angle(vertex.co)
+            if angle < 0.5:
+                vertex.co *= 1 - 0.35 * (math.cos(angle / 0.5 * math.pi) + 1) / 2
+        self.settings.target_faces = 1500
+        result, log = self.engine_log()
+        self.assertIn("loops around hollows", log)
+        # the last attempt with loops must be the one that was kept
+        self.assertNotIn("loops not usable",
+                         log.rsplit("loops around hollows", 1)[1])
+        found = stats(result)
+        self.assertEqual(found["sides"], {4})
+        self.assertEqual((found["open"], found["nonmanifold"]), (0, 0))
+
+    @unittest.skipUnless(os.environ.get("CI"), "needs the engine built from this source")
+    def test_small_step_on_a_dense_shape_is_kept(self):
+        # a long rounded tube that drops to a slightly smaller one
+        bm = bmesh.new()
+        around, along = 200, 300
+        rows = []
+        profile = [(1.0, 3.0 * i / along) for i in range(along + 1)]
+        profile += [(0.9, 3.0 + 3.0 * i / along) for i in range(along + 1)]
+        for radius, height in profile:
+            radius += 0.08 * math.sin(1.1 * height)  # curved, as a sculpt is
+            rows.append([bm.verts.new((
+                radius * math.cos(2 * math.pi * k / around),
+                radius * math.sin(2 * math.pi * k / around), height))
+                for k in range(around)])
+        for low, high in zip(rows, rows[1:]):
+            for k in range(around):
+                bm.faces.new((low[k], low[k - 1], high[k - 1], high[k]))
+        for row, height, turn in ((rows[0], -0.5, 1), (rows[-1], 6.45, -1)):
+            tip = bm.verts.new((0, 0, height))
+            for k in range(around):
+                bm.faces.new((row[k - 1], row[k], tip)[::turn])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        mesh = bpy.data.meshes.new("step")
+        bm.to_mesh(mesh)
+        bm.free()
+        obj = bpy.data.objects.new("step", mesh)
+        bpy.context.collection.objects.link(obj)
+        bpy.context.view_layer.objects.active = obj
+        obj.select_set(True)
+        self.settings.target_faces = 1500
+        result, log = self.engine_log()
+        # the two edges of the step make one line; each end has a rim as well
+        self.assertIn("3 of 3 sharp lines kept", log)
+        found = stats(result)
+        self.assertEqual(found["sides"], {4})
+        self.assertEqual((found["open"], found["nonmanifold"]), (0, 0))
+        radii = [math.hypot(v.co.x, v.co.y) for v in result.data.vertices
+                 if abs(v.co.z - 3.0) < 0.03]
+        self.assertGreater(sum(r > 0.96 for r in radii), 20)
+        self.assertGreater(sum(r < 0.92 for r in radii), 20)
+
+    @unittest.skipUnless(os.environ.get("CI"), "needs the engine built from this source")
+    def test_dense_hard_edged_shape_keeps_its_edges(self):
+        bpy.ops.mesh.primitive_cube_add()
+        mesh = bpy.context.active_object.data
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
+        bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=100, use_grid_fill=True)
+        bm.to_mesh(mesh)
+        bm.free()
+        self.settings.target_faces = 1000
+        result, log = self.engine_log()
+        self.assertNotIn("Following curvature", log)
+        corner = Vector((1, 1, 1))
+        self.assertLess(min((v.co - corner).length for v in result.data.vertices), 0.01)
+
+    def test_hard_edges_use_the_patch_method(self):
+        bpy.ops.mesh.primitive_cube_add()
+        self.settings.target_faces = 600
+        result, log = self.engine_log()
+        self.assertNotIn("Following curvature", log)
+        self.assertEqual(stats(result)["open"], 0)
 
     @unittest.skipUnless(os.environ.get("CI"), "needs the engine built from this source")
     def test_detailed_shape_goes_below_its_floor(self):
@@ -1244,6 +1360,28 @@ class RemeshTest(unittest.TestCase):
         self.settings.target_faces = 600
         self.assert_clean(self.remesh(), 4.1)
 
+    def test_smooth_and_keep_are_off_by_default(self):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        settings = bpy.context.scene.bquad
+        for name in ("smooth", "keep_groups", "keep_uvs", "keep_colors",
+                     "keep_weights", "keep_attributes", "keep_shape_keys"):
+            self.assertFalse(getattr(settings, name), name)
+
+    def test_a_stuck_solve_ends_the_process(self):
+        code = (
+            "import sys, time, types\n"
+            "package = types.ModuleType('bquad')\n"
+            "package.__path__ = [sys.argv[1]]\n"
+            "sys.modules['bquad'] = package\n"
+            "from bquad.core import remesh\n"
+            "assert remesh._limited(30, lambda: 7) == 7\n"
+            "remesh._limited(1, lambda: time.sleep(60))\n")
+        done = subprocess.run(
+            [sys.executable, "-c", code, os.path.dirname(bquad_remesher.__file__)],
+            capture_output=True, timeout=40, check=False)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn(b"Timeout", done.stderr)
+
     def test_panel_draws(self):
         """Every property and operator the panel names must exist."""
         settings = self.settings
@@ -1268,6 +1406,9 @@ class RemeshTest(unittest.TestCase):
             def label(self, **kwargs):
                 pass
 
+            def separator(self, **kwargs):
+                pass
+
             def operator(self, name, **kwargs):
                 area, operator = name.split(".")
                 getattr(getattr(bpy.ops, area), operator).get_rna_type()
@@ -1279,7 +1420,7 @@ class RemeshTest(unittest.TestCase):
         self.assertEqual(main.bl_category, "BQuad Remesher")
         panels = [c for c in bquad_remesher.ui.classes
                   if c is main or c.bl_parent_id == main.bl_idname]
-        self.assertEqual(len(panels), 7)
+        self.assertEqual(len(panels), 6)
         for count, only in ((1, False), (6, False), (1, True)):
             settings.radial_count = count
             settings.only_selected = only

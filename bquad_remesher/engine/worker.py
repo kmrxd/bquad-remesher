@@ -16,10 +16,15 @@ import math
 import os
 import platform
 import shutil
+import subprocess
 import sys
 from ctypes import POINTER, c_bool, c_char_p, c_double, c_float, c_int
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import flow  # noqa: E402
+import numpy as np  # noqa: E402
+SCULPT_TRIANGLES = 100_000
 MAX_PASSES = 7
 TOLERANCE = 0.08
 
@@ -155,6 +160,132 @@ def stage(text):
     print(f"STAGE {text}", flush=True)
 
 
+def drawn_guides(path):
+    """True if the user drew guide strokes (curvature ridges do not count)."""
+    if not path:
+        return False
+    with open(path, encoding="utf-8") as handle:
+        return bool(json.load(handle).get("lines"))
+
+
+def sculpted(mesh, sharp):
+    """True for a dense, rounded surface where the sharp edges are only small
+    creases. Preprocessing around those can tear holes, and the flow method
+    does not need them."""
+    points, faces = flow.read(mesh)
+    if len(faces) < SCULPT_TRIANGLES or set(map(len, faces)) != {3}:
+        return False
+    F = np.array(faces)
+    normal = np.cross(points[F[:, 1]] - points[F[:, 0]],
+                      points[F[:, 2]] - points[F[:, 0]])
+    normal /= np.maximum(np.linalg.norm(normal, axis=1), 1e-30)[:, None]
+    sides = np.sort(F[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), axis=1)
+    key = sides[:, 0] * len(points) + sides[:, 1]
+    order = np.argsort(key, kind="stable")
+    key = key[order]
+    if len(key) % 2 or (key[::2] != key[1::2]).any() \
+            or (key[2::2] == key[:-2:2]).any():
+        return False  # open or non-manifold
+    owner = order // 3
+    turn = (normal[owner[::2]] * normal[owner[1::2]]).sum(1)
+    with open(sharp, encoding="ascii") as handle:
+        marked = int(handle.readline())
+    return marked < 0.01 * len(turn) and np.mean(turn > 1 - 1e-7) < 0.5
+
+
+def write_edges(mesh, sharp, path):
+    """Write the two ends of every sharp edge, for the flow method."""
+    points, faces = flow.read(mesh)
+    with open(sharp, encoding="ascii") as handle:
+        rows = handle.read().split()[1:]
+    with open(path, "w", encoding="ascii") as handle:
+        for row in rows:
+            _, face, side = map(int, row.split(","))
+            a, b = faces[face][side], faces[face][(side + 1) % 3]
+            handle.write("%.9g %.9g %.9g %.9g %.9g %.9g\n"
+                         % (*points[a], *points[b]))
+
+
+FINE_SECONDS = 300  # most time for the finer mesh before going without it
+
+
+OWN_SECONDS = 600  # most time for our own engine
+
+
+def follow_own(job, base, mesh, edges):
+    """Quads from our own engine, or None to leave it to the flow method."""
+    if job.get("painted"):  # painted sizes are not handled yet
+        return None
+    hard = []
+    if edges:
+        points, faces = flow.read(mesh)
+        width = math.sqrt(flow.Surface(points, faces).area.sum()
+                          / job["target_faces"])
+        hard = flow.flat_lines(edges, width)
+    output = base + "_own.obj"
+    command = [
+        sys.executable, os.path.join(os.path.dirname(HERE), "core", "run.py"),
+        mesh, output, str(job["target_faces"]), str(job["scale"]),
+        "30" if job["smooth"] else "0", edges]
+    try:
+        done = subprocess.run(
+            command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            timeout=OWN_SECONDS, check=False)
+    except subprocess.TimeoutExpired:
+        print("flow: own engine took too long", flush=True)
+        return None
+    log = done.stdout.decode(errors="replace").splitlines()
+    said = [line for line in log if line.startswith("flow")]
+    if done.returncode not in (0, 2, 3) or not said:  # show where it broke
+        said += log[-25:]
+    print("\n".join(said), flush=True)
+    if done.returncode or not os.path.isfile(output):
+        print(f"flow: own engine not used (code {done.returncode})",
+              flush=True)
+        return None
+    if hard:  # fitting would pull the rows off the edges of a small step
+        return {"output": os.path.abspath(output),
+                "faces": count_faces(output), "scale": job["scale"],
+                "method": "flow"}
+    return {"output": os.path.abspath(output), "faces": count_faces(output),
+            "scale": job["scale"], "method": "own",
+            "surface": os.path.abspath(mesh)}
+
+
+def follow_flow(job, base, has_features, edges="", source=""):
+    """Curvature-following quads where the surface allows them, else None."""
+    if has_features or drawn_guides(job.get("guides")) \
+            or not (job["preprocess"] and job["target_faces"]):
+        return None
+    if not os.path.isfile(os.path.join(HERE, flow.library_name())):
+        return None
+    stage("Following curvature")
+    output = base + "_flow.obj"
+    command = [
+        sys.executable, os.path.join(HERE, "flow.py"),
+        source or base + "_rem.obj", base + "_flow.rosy", output,
+        str(job["target_faces"]), str(job["scale"]),
+        "30" if job["smooth"] else "0", job.get("size") or "", edges]
+    try:
+        # From the original there is another way if this takes too long.
+        done = subprocess.run(
+            command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            timeout=FINE_SECONDS if source else None, check=False)
+    except subprocess.TimeoutExpired:
+        print("flow: took too long on the finer mesh", flush=True)
+        return None
+    log = done.stdout.decode(errors="replace").splitlines()
+    said = [line for line in log if line.startswith("flow")]
+    if done.returncode not in (0, 2, 3) or not said:  # show where it broke
+        said += log[-25:]
+    print("\n".join(said), flush=True)
+    if done.returncode or not os.path.isfile(output):
+        print(f"flow: not used (code {done.returncode})", flush=True)
+        return None
+    return {"output": os.path.abspath(output), "faces": count_faces(output),
+            "scale": job["scale"], "method": "flow"}
+
+
 def run(job):
     """Run QuadWild on job["mesh"] and return the path and size of the result."""
     mesh = job["mesh"]
@@ -186,22 +317,52 @@ def run(job):
         has_features = int(handle.readline()) > 0
 
     stage("Analysing surface")
-    params = Parameters(
-        remesh=job["preprocess"],
-        # Blender has already looked for hard edges. Where it found none,
-        # the engine must not go looking on its own.
-        sharpAngle=job["sharp_angle"] if job["use_sharp"] and has_features else -1,
-        alpha=0.01,
-        scaleFact=1,
-        hasFeature=has_features,
-        hasField=False,
-    )
-    quadwild.remeshAndField2(
-        ctypes.byref(params),
-        os.fsencode(mesh),
-        os.fsencode(sharp),
-        os.fsencode(base + "_rem.rosy"),
-    )
+
+    def preprocess(features, sharp_file):
+        params = Parameters(
+            remesh=job["preprocess"],
+            # Blender has already looked for hard edges. Where it found none,
+            # the engine must not go looking on its own.
+            sharpAngle=job["sharp_angle"] if job["use_sharp"] and features else -1,
+            alpha=0.01,
+            scaleFact=1,
+            hasFeature=features,
+            hasField=False,
+        )
+        quadwild.remeshAndField2(
+            ctypes.byref(params),
+            os.fsencode(mesh),
+            os.fsencode(sharp_file),
+            os.fsencode(base + "_rem.rosy"),
+        )
+
+    # On a sculpt, creases found by angle are left to the curvature-following
+    # method; only if that one cannot be used are they treated as hard edges.
+    if not job.get("hand_marked") and job["preprocess"] \
+            and sculpted(mesh, sharp):
+        with open("no.sharp", "w", encoding="ascii") as handle:
+            handle.write("0\n")
+        edges = "sharp.edges" if has_features else ""
+        if edges:
+            write_edges(mesh, sharp, edges)
+        # our own engine first; it finds the creases itself
+        if job["target_faces"] and not drawn_guides(job.get("guides")):
+            stage("Following curvature")
+            result = follow_own(job, base, mesh, edges)
+            if result:
+                return result
+        # straight from the original, which still has the small shapes
+        result = follow_flow(job, base, False, edges, mesh)
+        if result:
+            return result
+        preprocess(False, "no.sharp")
+        result = follow_flow(job, base, False, edges)
+        if result:
+            return result
+    preprocess(has_features, sharp)
+    result = follow_flow(job, base, has_features)
+    if result:
+        return result
 
     if job.get("guides"):
         stage("Following guides")

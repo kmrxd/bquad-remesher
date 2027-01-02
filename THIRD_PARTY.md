@@ -11,7 +11,7 @@ Compiled into the libraries (exact commits in `native/dependencies.txt`):
 
 | Dependency | Licence |
 |---|---|
-| vcglib, CoMISo, xfield_tracer | GPL-3.0 |
+| vcglib, CoMISo, xfield_tracer, libQEx | GPL-3.0 |
 | libigl, Eigen | MPL-2.0 |
 | OpenMesh | BSD-3-Clause |
 | LEMON | Boost Software License 1.0 |

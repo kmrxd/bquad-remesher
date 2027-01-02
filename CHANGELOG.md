@@ -1,6 +1,19 @@
 # Changelog
 
 ## 0.3.0
+- Fixed: when the second method gets stuck it now gives up within minutes
+- Changed: Smooth Result and every Keep option are now off by default
+- Changed: the Edges & Borders settings are always shown, just above Symmetry
+- New: closed, smooth shapes are now remeshed by a second method whose loops follow the
+  curvature, with more even quads and far fewer irregular points; other shapes use the
+  previous method as before
+- New: the second method puts a closed loop of quads around hollows and openings where it
+  can do so without leaving gaps
+- Changed: Adapt to Curvature now sizes quads by how much the surface turns within one
+  quad, the same way for every method; flat parts and sharp folds differ about two to one
+  at the default setting
+- Fixed: result points now lie on the original surface
+- Fixed: small gaps the second method could leave are filled, so fewer loops are given up
 - Faster: the quad size is worked out from the surface area instead of searched for, so
   most remeshes build the quads once, not two to four times
 - Fixed: on meshes with faces of more than four sides (capped cylinders, boolean results),
