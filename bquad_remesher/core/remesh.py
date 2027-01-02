@@ -16,7 +16,7 @@ from . import slits as slit_edges
 CREASES_ON = 80000    # triangles creases are read from
 GROOVES_ON = 120000   # and grooves
 WORK_ON = 32000       # and the field is built and solved on
-SLIT = 0.4            # a groove this long beside a loop's length makes it an opening
+SLIT = 0.2            # a groove this long beside a loop's length makes it an opening
 FINEST = 3.5          # most a bend shrinks the quads
 NEAR_LOOP = 1.8       # and how much smaller they are by an opening
 SIZES = (1.0, 0.98, 1.02, 0.96, 1.04)
@@ -43,8 +43,8 @@ def _reduced(points, faces, most, path):
 
 
 def _openings(points, faces, outline, deep):
-    """The loops that go round a slit, their points, and each one's slit."""
-    held, rings, slits = [], [], []
+    """The points of each loop that goes round a slit, and that slit."""
+    rings, slits = [], []
     for part in flow.separate(outline):
         ring = points[sorted({v for edge, _ in part for v in edge})]
         centre = ring.mean(0)
@@ -58,10 +58,9 @@ def _openings(points, faces, outline, deep):
             if inside > longest:
                 best, longest = line, inside
         if longest >= SLIT * around:
-            held += [edge for edge, _ in part]
             rings.append(ring)
             slits.append(guide._smooth(best))
-    return held, rings, slits
+    return rings, slits
 
 
 def _count(path):
@@ -91,14 +90,14 @@ def remesh(mesh, output, target, scale, rounds):
     deep = [c for c, _ in grooves.find(*grooved_on, target)]
     value = flow.enclosure(V, F, flow.REACH * width,
                            flow.FINE_SMOOTHING * width)
-    held, around, slits = [], [], []
+    around, slits = [], []
     outlined = flow.outline_hollows(
         V, F.tolist(), flow.rims(V, F, value, openings.LEVEL, width), width)
     if outlined:
         cut_points, cut_faces, line = outlined
-        held, around, slits = _openings(cut_points, cut_faces, line, deep)
-        if held:
-            V, F = cut_points, np.asarray(cut_faces)
+        # only to find the slits: a row forced along these wide loops
+        # breaks up the rows that pass between two openings
+        around, slits = _openings(cut_points, cut_faces, line, deep)
     rings = openings.loops(V, F, target)
     slits = sorted(slits, key=_length, reverse=True)
     margins = []
@@ -115,7 +114,7 @@ def remesh(mesh, output, target, scale, rounds):
                    < 1.5 * width for m in margins):
             placed.append(line)
     np.savez(output + ".lines.npz", *placed)
-    V, creased = snap.snap(V, F, margins or slits, width, held)
+    V, creased = snap.snap(V, F, margins or slits, width, [])
     print(f"flow: {len(slits)} openings, {len(deep)} grooves", flush=True)
 
     # smaller quads on tight bends and by the openings
@@ -133,8 +132,8 @@ def remesh(mesh, output, target, scale, rounds):
     dense = shape.smooth(dense, width)
 
     surface = field.Surface(V, F)
-    crosses = field.solve(surface, guide.lines(rings, creases, deep, width)
-                          + margins, width)
+    crosses = field.solve(surface, guide.lines(creases, width) + margins
+                          + guide.around(V, F, margins, width), width)
     theta = np.angle(crosses) / 4
     direction = (np.cos(theta)[:, None] * surface.x
                  + np.sin(theta)[:, None] * surface.y)
@@ -152,7 +151,7 @@ def remesh(mesh, output, target, scale, rounds):
         for d in direction:
             handle.write("%.6f %.6f %.6f\n" % tuple(d))
     with open(field_path + ".rim", "w", encoding="ascii") as handle:
-        for edge in list(held) + list(creased):
+        for edge in creased:
             key = tuple(sorted((int(edge[0]), int(edge[1]))))
             if key in side:  # hold it, as part of the whole line
                 handle.write("%d %d 3\n" % side[key])
