@@ -145,12 +145,6 @@ jobs:
           unittest.TextTestRunner(verbosity=2).run(t.RemeshTest(name))
           PY
 
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: dbg
-          path: /tmp/dbg/
-
   package:
     name: Release zips
     needs: test

@@ -7,7 +7,6 @@ Fitting the points to the surface happens afterwards in Blender (fit.py).
 import collections
 import faulthandler
 import math
-import os
 
 import numpy as np
 
@@ -220,13 +219,8 @@ def remesh(mesh, output, target, scale, rounds, sharp=""):
     if holes:
         return 3
     if hard:
-        import pickle, shutil  # temporary
-        os.makedirs("/tmp/dbg", exist_ok=True)
-        shutil.copyfile(output, "/tmp/dbg/pre.obj")
-        with open("/tmp/dbg/args.pkl", "wb") as handle:
-            pickle.dump((hard, uncut, width), handle)
         found = flow.sharpen(output, hard, uncut, width)
         print(f"flow: {found} of {len(hard)} sharp lines kept", flush=True)
-        if found < len(hard):
+        if found < len(hard) or flow.gaps(output):
             return 3
     return 0

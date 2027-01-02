@@ -729,6 +729,41 @@ def ring_in(points, faces, segments, centre, normal, width, band=0.45):
     return None
 
 
+def loop_sides(faces, near, heights):
+    """Which side of the loop each face touching it lies on, as 1 or -1.
+
+    Sides are told apart by how the faces connect around the loop: judged one
+    at a time by height, a face beside a wavy loop can land on the wrong side
+    and leave a hole. None if the loop does not have exactly two sides.
+    """
+    joined = {k: k for k, face in enumerate(faces) if any(v in near for v in face)}
+
+    def find(k):
+        while joined[k] != k:
+            joined[k] = joined[joined[k]]
+            k = joined[k]
+        return k
+
+    across = {}
+    for k in joined:
+        face = faces[k]
+        for i in range(len(face)):
+            a, b = face[i - 1], face[i]
+            if (a in near or b in near) and not (a in near and b in near[a]):
+                across.setdefault(frozenset((a, b)), []).append(k)
+    for pair in across.values():
+        for other in pair[1:]:
+            joined[find(other)] = find(pair[0])
+    total = {}
+    for k in joined:
+        total[find(k)] = total.get(find(k), 0.0) \
+            + sum(heights[v] for v in faces[k] if v not in near)
+    if len(total) != 2:
+        return None
+    upper = max(total, key=total.get)
+    return {k: 1 if find(k) == upper else -1 for k in joined}
+
+
 def sharpen(path, creases, surface_points, width):
     """Put the quads along each flat sharp line back onto its edges.
 
@@ -785,16 +820,9 @@ def sharpen(path, creases, surface_points, width):
             continue
         wider = 1 if np.median(lean) > 0 else -1
 
-        # which side of the loop each touching face lies on
         heights = (current - centre) @ normal
-        side = {}
-        for k, face in enumerate(faces):
-            if any(v in near for v in face):
-                rest = [heights[v] for v in face if v not in near]
-                if not rest:
-                    break
-                side[k] = 1 if sum(rest) > 0 else -1
-        else:
+        side = loop_sides(faces, near, heights)
+        if side:
             twin = {}
             for v, low, high in zip(ids, inner, outer):
                 _, r, e = radial(current[v])

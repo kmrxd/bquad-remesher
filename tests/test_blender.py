@@ -1382,6 +1382,18 @@ class RemeshTest(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         self.assertIn(b"Timeout", done.stderr)
 
+    def test_sides_of_a_wavy_loop(self):
+        from bquad_remesher.engine import flow
+        # three rings of four points; the middle one is the loop
+        faces = [[a * 4 + i, a * 4 + (i + 1) % 4,
+                  (a + 1) * 4 + (i + 1) % 4, (a + 1) * 4 + i]
+                 for a in range(2) for i in range(4)]
+        near = {4 + i: {4 + (i + 1) % 4, 4 + (i - 1) % 4} for i in range(4)}
+        # one point of the upper ring dips below the middle
+        heights = [-1.0] * 4 + [0.0] * 4 + [1.0, 1.0, -0.4, -0.4]
+        sides = flow.loop_sides(faces, near, heights)
+        self.assertEqual([sides[k] for k in range(8)], [-1] * 4 + [1] * 4)
+
     def test_panel_draws(self):
         """Every property and operator the panel names must exist."""
         settings = self.settings
