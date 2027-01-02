@@ -2,7 +2,8 @@
 """Which lines steer the rows.
 
 The long creases, the edges of slits, and short guides at steps outward from
-those edges so that the rows circle them. Grooves do not steer, and short
+those edges so that the rows circle them. Those guides stay outside the
+hollow: inside it they would shrink to a point and knot the rows. Grooves do not steer, and short
 creases only add irregular points.
 """
 
@@ -27,12 +28,13 @@ def lines(creases, width):
             >= SHORTEST * width]
 
 
-def around(points, faces, loops, width, rows=ROWS):
+def around(points, faces, loops, width, inside, rows=None):
     """Short guides at steps outward from the loops, so the rows circle them.
 
     Each is the piece, across one triangle, of a line that keeps the same
     distance from the nearest loop.
     """
+    rows = ROWS if rows is None else rows
     if not loops or not rows:
         return []
     loop = np.concatenate(loops)
@@ -51,7 +53,8 @@ def around(points, faces, loops, width, rows=ROWS):
         level = far - row * width
         sides = level[faces] > 0
         for face in np.flatnonzero(sides.any(1) & ~sides.all(1)
-                                   & np.isfinite(level[faces]).all(1)):
+                                   & np.isfinite(level[faces]).all(1)
+                                   & ~inside[faces].any(1)):
             ends = []
             for a, b in zip(faces[face], np.roll(faces[face], -1)):
                 if (level[a] > 0) != (level[b] > 0):

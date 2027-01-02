@@ -19,6 +19,7 @@ WORK_ON = 32000       # and the field is built and solved on
 SLIT = 0.2            # a groove this long beside a loop's length makes it an opening
 FINEST = 3.5          # most a bend shrinks the quads
 NEAR_LOOP = 1.8       # and how much smaller they are by an opening
+INSIDE = 2.2          # most the quads shrink inside a slit
 SIZES = (1.0, 0.98, 1.02, 0.96, 1.04)
 ROUNDS = 3            # smoothing passes in the solver
 
@@ -122,18 +123,23 @@ def remesh(mesh, output, target, scale, rounds):
     strength, _ = features.curvature(shape, width)
     dense = np.clip(1 + 4 * np.clip(np.abs(strength) * width - 0.1, 0, None),
                     1, FINEST)
-    if rings:
-        loop = np.concatenate(rings)
+    if margins or rings:
+        loop = np.concatenate(margins + rings)
         for a in range(0, len(V), 2000):
             gap = ((V[a:a + 2000, None] - loop[None]) ** 2).sum(2).min(1)
             dense[a:a + 2000] = np.where(
                 gap < (2.0 * width) ** 2,
                 np.maximum(dense[a:a + 2000], NEAR_LOOP), dense[a:a + 2000])
+    inside = (flow.enclosure(V, np.array(F), flow.REACH * width,
+                             flow.FINE_SMOOTHING * width) > slit_edges.HOLLOW
+              if margins else np.zeros(len(V), bool))
+    # inside a slit nothing shows, and tiny quads there knot the rows
+    dense = np.where(inside, np.minimum(dense, INSIDE), dense)
     dense = shape.smooth(dense, width)
 
     surface = field.Surface(V, F)
     crosses = field.solve(surface, guide.lines(creases, width) + margins
-                          + guide.around(V, F, margins, width), width)
+                          + guide.around(V, F, margins, width, inside), width)
     theta = np.angle(crosses) / 4
     direction = (np.cos(theta)[:, None] * surface.x
                  + np.sin(theta)[:, None] * surface.y)
