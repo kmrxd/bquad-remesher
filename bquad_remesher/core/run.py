@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Run our own engine outside Blender: run.py MESH OUTPUT TARGET SCALE ROUNDS."""
 
+import faulthandler
 import os
 import sys
 import types
@@ -8,6 +9,7 @@ import types
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 if __name__ == "__main__":
+    faulthandler.enable()  # a crash in a library still says where
     # The add-on's own __init__ needs Blender, so stand in for it.
     package = types.ModuleType("bquad")
     package.__path__ = [ROOT]

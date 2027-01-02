@@ -212,10 +212,17 @@ FINE_SECONDS = 300  # most time for the finer mesh before going without it
 OWN_SECONDS = 600  # most time for our own engine
 
 
-def follow_own(job, base, mesh):
+def follow_own(job, base, mesh, edges):
     """Quads from our own engine, or None to leave it to the flow method."""
     if job.get("painted"):  # painted sizes are not handled yet
         return None
+    if edges:  # nor long hard lines: the flow method keeps those
+        points, faces = flow.read(mesh)
+        width = math.sqrt(flow.Surface(points, faces).area.sum()
+                          / job["target_faces"])
+        if flow.flat_lines(edges, width):
+            print("flow: sharp lines, left to the flow method", flush=True)
+            return None
     output = base + "_own.obj"
     command = [
         sys.executable, os.path.join(os.path.dirname(HERE), "core", "run.py"),
@@ -229,8 +236,10 @@ def follow_own(job, base, mesh):
         print("flow: own engine took too long", flush=True)
         return None
     log = done.stdout.decode(errors="replace").splitlines()
-    print("\n".join(line for line in log if line.startswith("flow"))
-          or "\n".join(log[-15:]), flush=True)
+    said = [line for line in log if line.startswith("flow")]
+    if done.returncode not in (0, 2, 3) or not said:  # show where it broke
+        said += log[-25:]
+    print("\n".join(said), flush=True)
     if done.returncode or not os.path.isfile(output):
         print(f"flow: own engine not used (code {done.returncode})",
               flush=True)
@@ -263,8 +272,10 @@ def follow_flow(job, base, has_features, edges="", source=""):
         print("flow: took too long on the finer mesh", flush=True)
         return None
     log = done.stdout.decode(errors="replace").splitlines()
-    print("\n".join(line for line in log if line.startswith("flow"))
-          or "\n".join(log[-15:]), flush=True)
+    said = [line for line in log if line.startswith("flow")]
+    if done.returncode not in (0, 2, 3) or not said:  # show where it broke
+        said += log[-25:]
+    print("\n".join(said), flush=True)
     if done.returncode or not os.path.isfile(output):
         print(f"flow: not used (code {done.returncode})", flush=True)
         return None
@@ -334,7 +345,7 @@ def run(job):
         # our own engine first; it finds the creases itself
         if job["target_faces"] and not drawn_guides(job.get("guides")):
             stage("Following curvature")
-            result = follow_own(job, base, mesh)
+            result = follow_own(job, base, mesh, edges)
             if result:
                 return result
         # straight from the original, which still has the small shapes
