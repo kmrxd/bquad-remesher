@@ -46,6 +46,20 @@ class _Sub:
         self.draw_body(self.layout, context.scene.bquad)
 
 
+def _draw_edges(layout, settings):
+    """Edge and border settings, always shown, just above the folding sections."""
+    layout.separator()
+    layout.prop(settings, "use_sharp")
+    sub = layout.column()
+    sub.active = settings.use_sharp
+    sub.prop(settings, "sharp_angle")
+    row = layout.row()
+    row.enabled = not (settings.symmetry_x or settings.symmetry_y
+                       or settings.symmetry_z or settings.radial_count > 1
+                       or settings.only_selected)
+    row.prop(settings, "freeze_border")
+
+
 class BQUAD_PT_main(bpy.types.Panel):
     bl_label = "BQuad Remesher"
     bl_idname = "BQUAD_PT_main"
@@ -84,6 +98,7 @@ class BQUAD_PT_main(bpy.types.Panel):
         row = keep.row()
         row.active = not settings.only_selected  # not kept for a selection
         row.prop(settings, "keep_shape_keys")
+        _draw_edges(layout, settings)
 
 
 class BQUAD_PT_symmetry(_Sub, bpy.types.Panel):
@@ -144,22 +159,6 @@ class BQUAD_PT_guides(_Sub, bpy.types.Panel):
         col.prop(settings, "guides")
 
 
-class BQUAD_PT_edges(_Sub, bpy.types.Panel):
-    bl_label = "Edges & Borders"
-    bl_idname = "BQUAD_PT_edges"
-
-    def draw_body(self, layout, settings):
-        layout.prop(settings, "use_sharp")
-        sub = layout.column()
-        sub.active = settings.use_sharp
-        sub.prop(settings, "sharp_angle")
-        row = layout.row()
-        row.enabled = not (settings.symmetry_x or settings.symmetry_y
-                           or settings.symmetry_z or settings.radial_count > 1
-                           or settings.only_selected)
-        row.prop(settings, "freeze_border")
-
-
 class BQUAD_PT_advanced(_Sub, bpy.types.Panel):
     bl_label = "Extra"
     bl_idname = "BQUAD_PT_advanced"
@@ -188,8 +187,8 @@ class BQUAD_PT_version(bpy.types.Panel):
         row.alignment = "CENTER"
         row.scale_y = 0.6
         row.active = False
-        row.label(text=f"BQuad Remesher {VERSION}")
+        row.label(text=f"BQuad Remesher v{VERSION}")
 
 
 classes = (BQUAD_PT_main, BQUAD_PT_symmetry, BQUAD_PT_density, BQUAD_PT_guides,
-           BQUAD_PT_edges, BQUAD_PT_advanced, BQUAD_PT_version)
+           BQUAD_PT_advanced, BQUAD_PT_version)

@@ -82,6 +82,10 @@ class RemeshTest(unittest.TestCase):
     def setUp(self):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         self.settings = bpy.context.scene.bquad
+        # Off by default; on here so what they do stays tested.
+        for name in ("smooth", "keep_groups", "keep_colors", "keep_weights",
+                     "keep_attributes", "keep_shape_keys"):
+            setattr(self.settings, name, True)
 
     def remesh(self):
         self.assertEqual(bpy.ops.bquad.remesh(), {"FINISHED"})
@@ -1355,6 +1359,13 @@ class RemeshTest(unittest.TestCase):
         self.settings.target_faces = 600
         self.assert_clean(self.remesh(), 4.1)
 
+    def test_smooth_and_keep_are_off_by_default(self):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        settings = bpy.context.scene.bquad
+        for name in ("smooth", "keep_groups", "keep_uvs", "keep_colors",
+                     "keep_weights", "keep_attributes", "keep_shape_keys"):
+            self.assertFalse(getattr(settings, name), name)
+
     def test_panel_draws(self):
         """Every property and operator the panel names must exist."""
         settings = self.settings
@@ -1390,7 +1401,7 @@ class RemeshTest(unittest.TestCase):
         self.assertEqual(main.bl_category, "BQuad Remesher")
         panels = [c for c in bquad_remesher.ui.classes
                   if c is main or c.bl_parent_id == main.bl_idname]
-        self.assertEqual(len(panels), 7)
+        self.assertEqual(len(panels), 6)
         for count, only in ((1, False), (6, False), (1, True)):
             settings.radial_count = count
             settings.only_selected = only
