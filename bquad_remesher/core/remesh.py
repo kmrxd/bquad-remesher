@@ -74,8 +74,12 @@ def _count(path):
     return sum(n != 2 for n in edges.values()), len(quads)
 
 
-def remesh(mesh, output, target, scale, rounds):
-    """Write quads for the closed mesh in `mesh`. Returns 0 on success."""
+def remesh(mesh, output, target, scale, rounds, sharp=""):
+    """Write quads for the closed mesh in `mesh`. Returns 0 on success.
+
+    sharp names a file of marked edges; the long flat lines among them get
+    a loop of quads, and the run fails unless every one is kept.
+    """
     points, faces = flow.read(mesh)
     if not flow.closed_surface(faces) or set(map(len, faces)) != {3}:
         return 2
@@ -86,6 +90,13 @@ def remesh(mesh, output, target, scale, rounds):
     V, F = _reduced(creased_on[0], creased_on[1], WORK_ON,
                     output + ".work.obj")
     width = math.sqrt(flow.Surface(V, F.tolist()).area.sum() / target)
+    hard = flow.flat_lines(sharp, width) if sharp else []
+    uncut, held = V, []
+    if hard:
+        V, F, cut = flow.cut_creases(V, F.tolist(), hard, width)
+        F, held = np.asarray(F), [edge for edge, _ in cut]
+        if not held:
+            return 3
 
     creases = [c for c, _, _ in features.creases(*creased_on, target)]
     deep = [c for c, _ in grooves.find(*grooved_on, target)]
@@ -115,7 +126,7 @@ def remesh(mesh, output, target, scale, rounds):
                    < 1.5 * width for m in margins):
             placed.append(line)
     np.savez(output + ".lines.npz", *placed)
-    V, creased = snap.snap(V, F, margins or slits, width, [])
+    V, creased = snap.snap(V, F, margins or slits, width, held)
     print(f"flow: {len(slits)} openings, {len(deep)} grooves", flush=True)
 
     # smaller quads on tight bends and by the openings
@@ -139,7 +150,8 @@ def remesh(mesh, output, target, scale, rounds):
 
     surface = field.Surface(V, F)
     crosses = field.solve(surface, guide.lines(creases, width) + margins
-                          + guide.around(V, F, margins, width, inside), width)
+                          + guide.around(V, F, margins, width, inside)
+                          + [V[list(edge)] for edge in held], width)
     theta = np.angle(crosses) / 4
     direction = (np.cos(theta)[:, None] * surface.x
                  + np.sin(theta)[:, None] * surface.y)
@@ -157,7 +169,7 @@ def remesh(mesh, output, target, scale, rounds):
         for d in direction:
             handle.write("%.6f %.6f %.6f\n" % tuple(d))
     with open(field_path + ".rim", "w", encoding="ascii") as handle:
-        for edge in creased:
+        for edge in held + list(creased):
             key = tuple(sorted((int(edge[0]), int(edge[1]))))
             if key in side:  # hold it, as part of the whole line
                 handle.write("%d %d 3\n" % side[key])
@@ -184,10 +196,15 @@ def remesh(mesh, output, target, scale, rounds):
         if abs(count / target - 1) < 0.15:
             break
         edge *= math.sqrt(count / target)
-    if holes == 0:
-        return 0
     for size in SIZES[1:]:
-        holes, count = run(edge * size)
         if holes == 0:
-            return 0
-    return 3
+            break
+        holes, count = run(edge * size)
+    if holes:
+        return 3
+    if hard:
+        found = flow.sharpen(output, hard, uncut, width)
+        print(f"flow: {found} of {len(hard)} sharp lines kept", flush=True)
+        if found < len(hard):
+            return 3
+    return 0

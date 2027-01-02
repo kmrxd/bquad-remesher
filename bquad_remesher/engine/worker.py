@@ -216,18 +216,17 @@ def follow_own(job, base, mesh, edges):
     """Quads from our own engine, or None to leave it to the flow method."""
     if job.get("painted"):  # painted sizes are not handled yet
         return None
-    if edges:  # nor long hard lines: the flow method keeps those
+    hard = []
+    if edges:
         points, faces = flow.read(mesh)
         width = math.sqrt(flow.Surface(points, faces).area.sum()
                           / job["target_faces"])
-        if flow.flat_lines(edges, width):
-            print("flow: sharp lines, left to the flow method", flush=True)
-            return None
+        hard = flow.flat_lines(edges, width)
     output = base + "_own.obj"
     command = [
         sys.executable, os.path.join(os.path.dirname(HERE), "core", "run.py"),
         mesh, output, str(job["target_faces"]), str(job["scale"]),
-        "30" if job["smooth"] else "0"]
+        "30" if job["smooth"] else "0", edges]
     try:
         done = subprocess.run(
             command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -244,6 +243,10 @@ def follow_own(job, base, mesh, edges):
         print(f"flow: own engine not used (code {done.returncode})",
               flush=True)
         return None
+    if hard:  # fitting would pull the rows off the edges of a small step
+        return {"output": os.path.abspath(output),
+                "faces": count_faces(output), "scale": job["scale"],
+                "method": "flow"}
     return {"output": os.path.abspath(output), "faces": count_faces(output),
             "scale": job["scale"], "method": "own",
             "surface": os.path.abspath(mesh)}

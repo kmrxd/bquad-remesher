@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Run our own engine outside Blender: run.py MESH OUTPUT TARGET SCALE ROUNDS."""
+"""Run our own engine outside Blender: run.py MESH OUTPUT TARGET SCALE ROUNDS [SHARP]."""
 
 import faulthandler
 import os
@@ -18,4 +18,4 @@ if __name__ == "__main__":
 
     mesh, output, target, scale, rounds = sys.argv[1:6]
     sys.exit(remesh.remesh(mesh, output, int(target), float(scale),
-                           int(rounds)))
+                           int(rounds), *sys.argv[6:7]))
