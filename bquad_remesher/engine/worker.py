@@ -216,7 +216,7 @@ def follow_own(job, base, mesh, edges):
     """Quads from our own engine, or None to leave it to the flow method."""
     if job.get("painted"):  # painted sizes are not handled yet
         return None
-    if edges:  # nor long hard lines: the flow method keeps those
+    if False:  # nor long hard lines: the flow method keeps those
         points, faces = flow.read(mesh)
         width = math.sqrt(flow.Surface(points, faces).area.sum()
                           / job["target_faces"])
