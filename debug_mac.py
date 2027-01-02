@@ -1,4 +1,4 @@
-import math, subprocess, sys
+import math, subprocess, sys, time
 import numpy as np
 
 
@@ -36,15 +36,19 @@ def step():
                 lambda j: profile[j][1])
 
 
-for name, make in (("sphere", sphere), ("step", step)):
+for name, make in (("step", step), ("sphere", sphere)):
     V, F = make()
     with open(name + ".obj", "w") as h:
         for p in V:
             h.write("v %.9g %.9g %.9g\n" % tuple(p))
         for f in F:
             h.write("f %d %d %d\n" % tuple(i + 1 for i in f))
-    done = subprocess.run([sys.executable, "bquad_remesher/core/run.py", name + ".obj",
-                           name + "_out.obj", "1500", "1.0", "3"], capture_output=True, text=True,
-                          timeout=900)
-    print("RESULT", name, "code", done.returncode)
-    print(done.stdout[-1500:], done.stderr[-2500:], flush=True)
+    wrap = ("import faulthandler,runpy,sys,time; faulthandler.dump_traceback_later(100, repeat=True); "
+            "sys.argv=sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')")
+    start = time.time()
+    try:
+        code = subprocess.run([sys.executable, "-u", "-c", wrap, "bquad_remesher/core/run.py", name + ".obj",
+                               name + "_out.obj", "1500", "1.0", "3"], timeout=700).returncode
+    except subprocess.TimeoutExpired:
+        code = "timeout"
+    print("RESULT", name, "code", code, "seconds", round(time.time() - start), flush=True)
