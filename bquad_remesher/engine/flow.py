@@ -172,6 +172,11 @@ def library():
         ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_int,
         ctypes.c_double, ctypes.c_int, ctypes.c_void_p]
     loaded.flow_occlusion.restype = ctypes.c_int
+    # without this, addresses are cut to 32 bits
+    loaded.flow_reduce.argtypes = [
+        ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_int,
+        ctypes.c_int, ctypes.c_char_p]
+    loaded.flow_reduce.restype = ctypes.c_int
     return loaded
 
 
