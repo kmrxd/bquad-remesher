@@ -45,7 +45,7 @@ import flow
 V = np.load("V.npy"); F = np.load("F.npy")
 print("reduced", len(flow.reduce(V, F, 120000, "low.obj")[1]))
 """)
-done = subprocess.run(["lldb", "--batch", "-o", "run", "-k", "bt 25", "-k", "quit", "--",
+done = subprocess.run(["lldb", "--batch", "-o", "run", "-o", "continue", "-o", "bt 25", "-k", "bt 25", "-k", "quit", "--",
                        sys.executable, "one.py"], capture_output=True, text=True, timeout=1500)
 for line in (done.stdout + done.stderr).splitlines():
     print("DBG", line[:300], flush=True)
