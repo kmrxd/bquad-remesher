@@ -5,6 +5,7 @@ Fitting the points to the surface happens afterwards in Blender (fit.py).
 """
 
 import collections
+import faulthandler
 import math
 
 import numpy as np
@@ -22,6 +23,7 @@ NEAR_LOOP = 1.8       # and how much smaller they are by an opening
 INSIDE = 2.2          # most the quads shrink inside a slit
 SIZES = (1.0, 0.98, 1.02, 0.96, 1.04)
 ROUNDS = 3            # smoothing passes in the solver
+SOLVE_SECONDS = 150   # most time for one solve, plus a second per 500 quads
 
 
 def _write(path, points, faces):
@@ -72,6 +74,19 @@ def _count(path):
     edges = collections.Counter(
         tuple(sorted((q[i - 1], q[i]))) for q in quads for i in range(len(q)))
     return sum(n != 2 for n in edges.values()), len(quads)
+
+
+def _limited(seconds, call):
+    """call(), ending this process if it is not back in time.
+
+    A stuck solver cannot be interrupted from Python, and the add-on waits
+    for this process before it turns to the flow method.
+    """
+    faulthandler.dump_traceback_later(seconds, exit=True)
+    try:
+        return call()
+    finally:
+        faulthandler.cancel_dump_traceback_later()
 
 
 def remesh(mesh, output, target, scale, rounds, sharp=""):
@@ -178,8 +193,9 @@ def remesh(mesh, output, target, scale, rounds, sharp=""):
     rounds = min(rounds, ROUNDS)  # fit.py places the points afterwards
 
     def run(edge):
-        count = solve(cut_path.encode(), field_path.encode(), edge, rounds,
-                      output.encode())
+        count = _limited(SOLVE_SECONDS + target // 500, lambda: solve(
+            cut_path.encode(), field_path.encode(), edge, rounds,
+            output.encode()))
         if count <= 0:
             return None, None
         flow.close_holes(output)

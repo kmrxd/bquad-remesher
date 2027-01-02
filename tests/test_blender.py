@@ -9,6 +9,7 @@ import itertools
 import math
 import os
 import pathlib
+import subprocess
 import sys
 import tempfile
 import time
@@ -1365,6 +1366,21 @@ class RemeshTest(unittest.TestCase):
         for name in ("smooth", "keep_groups", "keep_uvs", "keep_colors",
                      "keep_weights", "keep_attributes", "keep_shape_keys"):
             self.assertFalse(getattr(settings, name), name)
+
+    def test_a_stuck_solve_ends_the_process(self):
+        code = (
+            "import sys, time, types\n"
+            "package = types.ModuleType('bquad')\n"
+            "package.__path__ = [sys.argv[1]]\n"
+            "sys.modules['bquad'] = package\n"
+            "from bquad.core import remesh\n"
+            "assert remesh._limited(30, lambda: 7) == 7\n"
+            "remesh._limited(1, lambda: time.sleep(60))\n")
+        done = subprocess.run(
+            [sys.executable, "-c", code, os.path.dirname(bquad_remesher.__file__)],
+            capture_output=True, timeout=40, check=False)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn(b"Timeout", done.stderr)
 
     def test_panel_draws(self):
         """Every property and operator the panel names must exist."""

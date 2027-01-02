@@ -1,6 +1,7 @@
 # Changelog
 
 ## 0.3.0
+- Fixed: when the second method gets stuck it now gives up within minutes
 - Changed: Smooth Result and every Keep option are now off by default
 - Changed: the Edges & Borders settings are always shown, just above Symmetry
 - New: closed, smooth shapes are now remeshed by a second method whose loops follow the
