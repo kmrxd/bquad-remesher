@@ -36,16 +36,16 @@ def step():
                 lambda j: profile[j][1])
 
 
-for name, make in (("sphere", sphere), ("step", step)):
-    V, F = make()
-    with open(name + ".obj", "w") as h:
-        for p in V:
-            h.write("v %.9g %.9g %.9g\n" % tuple(p))
-        for f in F:
-            h.write("f %d %d %d\n" % tuple(i + 1 for i in f))
-    for attempt in range(2):
-        done = subprocess.run([sys.executable, "bquad_remesher/core/run.py", name + ".obj",
-                               name + "_out.obj", "1500", "1.0", "3"], capture_output=True, text=True,
-                              timeout=900)
-        print("RESULT", name, attempt, len(F), "code", done.returncode)
-        print(done.stdout[-1500:], done.stderr[-2500:], flush=True)
+V, F = sphere()
+np.save("V.npy", V); np.save("F.npy", np.array(F, np.int32))
+open("one.py", "w").write("""
+import sys, numpy as np
+sys.path.insert(0, "bquad_remesher/engine")
+import flow
+V = np.load("V.npy"); F = np.load("F.npy")
+print("reduced", len(flow.reduce(V, F, 120000, "low.obj")[1]))
+""")
+done = subprocess.run(["lldb", "--batch", "-o", "run", "-k", "bt 25", "-k", "quit", "--",
+                       sys.executable, "one.py"], capture_output=True, text=True, timeout=1500)
+for line in (done.stdout + done.stderr).splitlines():
+    print("DBG", line[:300], flush=True)
