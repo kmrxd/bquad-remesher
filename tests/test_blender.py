@@ -836,11 +836,11 @@ class RemeshTest(unittest.TestCase):
         real = mesh_io.build_mesh
         calls = []
 
-        def failing(output, source, name):
+        def failing(output, source, name, own=None):
             calls.append(source.ridges)
             if source.ridges:
                 raise RuntimeError("forced failure")
-            return real(output, source, name)
+            return real(output, source, name, own)
 
         mesh_io.build_mesh = failing
         try:
